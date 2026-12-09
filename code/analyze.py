@@ -133,7 +133,7 @@ def fig_pareto(res):
             ax = axes[i, j]
             g = r[r.alpha == a].groupby("policy")[["err", "time"]].agg(["mean", ci])
             for pol in ORDER:
-                if pol == "AI-only": continue
+                if pol in ("AI-only", "TRACE-noFeedback", "TRACE-noFriction"): continue
                 e, t = g.loc[pol, ("err", "mean")], g.loc[pol, ("time", "mean")]
                 ax.errorbar(t, e, yerr=g.loc[pol, ("err", "ci")], xerr=g.loc[pol, ("time", "ci")],
                             marker=MARK[pol], color=COL[pol], ms=6 if pol == "TRACE" else 4.5,
@@ -143,7 +143,7 @@ def fig_pareto(res):
             ax.set_xlabel("Human time per item")
             if j == 0: ax.set_ylabel("Residual error rate")
     h, l = axes[0, 0].get_legend_handles_labels()
-    fig.legend(h, l, loc="lower center", ncol=5, fontsize=7.5, frameon=False, bbox_to_anchor=(0.5, -0.02))
+    fig.legend(h, l, loc="lower center", ncol=7, fontsize=7.5, frameon=False, bbox_to_anchor=(0.5, -0.02))
     fig.tight_layout(rect=(0, 0.06, 1, 1))
     fig.savefig(os.path.join(FIG, "pareto.pdf"), bbox_inches="tight"); plt.close(fig)
 

@@ -45,7 +45,7 @@ if __name__ == "__main__":
         P_all = [1, 2] + P
         jobs = []
         for k in [0.0, 0.01, 0.02, 0.04, 0.08]:
-            jobs += [(m, a, s, i, {"kappa": k, "kappa_neg": 3 * k, "trust_dynamic": k > 0}, {}, {}, f"kappa={k}") for s in range(20) for i in P_all]
+            jobs += [(m, a, s, i, {"kappa": k, "trust_dynamic": k > 0}, {}, {}, f"kappa={k}") for s in range(20) for i in P_all]
         for q in [0.02, 0.05, 0.10]:
             jobs += [(m, a, s, i, {}, {"q": q}, {}, f"q={q}") for s in range(20) for i in [6, 9]]
         for cf in [1.5, 3.0]:

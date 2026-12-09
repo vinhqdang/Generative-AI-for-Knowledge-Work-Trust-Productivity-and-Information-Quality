@@ -109,7 +109,7 @@ class Costs:
 @dataclass
 class TraceCfg:
     alpha: float = 0.05
-    eta: float = 1.0           # dual step size
+    eta: float = 0.5           # dual step size
     lam_max: float = 1e4
     lam_init_max: float = 300.0
     q: float = 0.05            # audit probability
@@ -122,6 +122,9 @@ class TraceCfg:
     probe_feedback: bool = True
     use_dr: bool = True
     use_friction: bool = True
+    multiplicative: bool = False
+    warm_factor: float = 0.7       # warm-start lambda for a target of warm_factor * alpha
+    lam_min: float = 0.5
     refit_every: int = 200
     window: int = 150
 
@@ -195,7 +198,7 @@ class Trace(Policy):
         self.lam = c.lam_init_max
         for lam in np.linspace(0, c.lam_init_max, 601):
             r = np.array([self._choose(pi, lam)[1] for pi in p]).mean()
-            if r <= alpha:
+            if r <= alpha * c.warm_factor:
                 self.lam = lam; break
         self.lam_hist, self.dhat_hist, self.rho_hist = [], [], []
 
@@ -230,7 +233,7 @@ class Trace(Policy):
         else:
             drift = 1.0
         var = self.aR * self.bR / ((self.aR + self.bR) ** 2 * (self.aR + self.bR + 1))
-        unc = min(1.0, np.sqrt(var) / 0.12)
+        unc = min(1.0, max(0.0, (np.sqrt(var) - 0.08) / 0.10))
         self.rho = c.rho_min + (c.rho_max - c.rho_min) * max(drift, unc)
         if self.rng.random() < self.rho:
             # probe the mode the policy is currently using most
@@ -275,7 +278,10 @@ class Trace(Policy):
             e_hat = r + (audited / c.q) * (final_wrong - r)
         else:
             e_hat = r
-        self.lam = float(np.clip(self.lam + c.eta * (e_hat - self.alpha), 0.0, c.lam_max))
+        if c.multiplicative:
+            self.lam = float(np.clip(self.lam * np.exp(c.eta * (e_hat - self.alpha)), c.lam_min, c.lam_max))
+        else:
+            self.lam = float(np.clip(self.lam + c.eta * (e_hat - self.alpha), 0.0, c.lam_max))
         if self.t % c.refit_every == 0 and len(self.newy) > 0:
             X = np.vstack([self.X, np.array(self.newX)])
             y = np.concatenate([self.y, np.array(self.newy)])
