@@ -4,7 +4,31 @@
 Table~\ref{tab:data} confirms that the two models span a realistic range of capability. The 1.5B model answers 59.8\% of the questions correctly and the 0.5B model 45.0\%. Both are markedly weaker in the deployment-only domains: the 1.5B model drops from 66--83\% accuracy in the familiar domains to 41--47\% in econometrics, accounting and law. The risk model trained on familiar domains separates erroneous from correct outputs reasonably well (overall AUROC 0.765 for the 1.5B model and 0.692 for the 0.5B model), but its discrimination and calibration deteriorate in the unfamiliar domains, where the predicted error rate underestimates the realised rate by up to 17 percentage points (econometrics, 1.5B model). Any policy calibrated once before deployment therefore faces a substantial and unannounced shift.
 
 \subsection{RQ1: AI capability and the effectiveness of human review}\label{sec:rq1}
-%CAPABILITY%
+Table~\ref{tab:capability} and Figure~\ref{fig:capability} hold the quality contract fixed and replace the AI with models of increasing capability. \emph{Human review becomes less effective as the AI improves.} Under Review-all the share of AI errors that reviewers remove falls monotonically from 58\% with the 0.5B model to 50\%, 47\%, 43\% and 41\% with the 1.5B, 3B, 7B and 14B models. The mechanism is the one predicted by Proposition~\ref{prop:spiral}. As errors become rarer, reviewers see longer runs of correct outputs, their trust rises from 0.43 to 0.74, and their standard-review detection falls from 0.58 to 0.45. Better models still deliver better work: residual error under Review-all falls from 0.225 to 0.140. But it falls far less than the AI's own error rate, which more than halves (from 0.531 to 0.236 on the deployment stream). Part of every capability gain is therefore given back through weaker oversight. Rare errors are also the ones that look most plausible \citep{wolfe2005}, which our simulator does not model, so the real erosion may be larger.
+
+\emph{The organisation cannot see this erosion in its workflow data.} Reviewer flags shrink as the AI improves, which is what the organisation expects to see. Whether they shrink because there are fewer errors or because reviewers catch fewer of them cannot be told apart (Proposition~\ref{prop:nonid}). Policies that rely on such observable signals miss the targets for every model: Adaptive-plugin delivers 0.165--0.188 residual error against $\alpha=0.15$, and CRC-static 0.204--0.237. The answer to RQ1 is therefore that capability and oversight are substitutes in a way that managers do not see. The more capable the AI, the less of its error human review removes, and the less visible that loss becomes.
+
+\begin{table}[!htbp]
+\centering
+\caption{AI capability and the effectiveness of review (means over 20 runs). Accuracy is measured on the deployment stream. ``Caught'' is the share of AI errors removed by review under Review-all (\%). ``Saving'' is TRACE's reduction in human time relative to Deliberate-all (\%). $^\dagger$: mean error exceeds $\alpha+0.01$.}\label{tab:capability}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccccccccc}
+\toprule
+& & \multicolumn{3}{c}{Review-all} & \multicolumn{3}{c}{TRACE, $\alpha=0.15$} & \multicolumn{3}{c}{TRACE, $\alpha=0.20$}\\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}\cmidrule(lr){9-11}
+Model & Accuracy & Error & Caught & Det. & Error & Time & Saving & Error & Time & Saving\\
+\midrule
+\csname @@input\endcsname tables/capability.tex
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/capability.pdf}
+\caption{AI capability and human oversight (Qwen2.5 models from 0.5B to 14B parameters; means over 20 runs). (a) Share of AI errors removed and detection rate under Review-all. (b) Residual error; dotted lines mark the targets. (c) Human time per item.}\label{fig:capability}
+\end{figure}
 
 \subsubsection{The complacency spiral in the trust model}
 Figure~\ref{fig:theory} compares the mean-field equilibrium of Proposition~\ref{prop:spiral} with long simulations of the trust process. The mean-field predictions, obtained by solving $\Delta(\tau)=0$ numerically, match the simulations closely. They show that equilibrium trust falls almost linearly from 0.92 to 0.30 as the error rate of the reviewed stream rises from 2\% to 60\%, and that a probe rate of 5\% lowers equilibrium trust by about 0.35 for a highly accurate stream. Detection improves correspondingly, from 0.41 to 0.55 in the most accurate stream. The theory therefore explains why selective escalation and probing raise reviewer effectiveness in the main experiments.
@@ -77,7 +101,8 @@ The ablations in Table~\ref{tab:main} isolate the components. \emph{Forced delib
 \emph{The reveal, not the measurement, drives the gain.} Probes that only measure detection (TRACE-noFeedback) leave trust 0.06--0.11 higher and detection 0.03--0.06 lower than full TRACE, and they cost 3--17\% more time.
 
 \subsection{RQ3: boundary conditions}\label{sec:rq3}
-%CAPSAVE%
+\subsubsection{AI capability and the value of governance}
+TRACE meets both targets with every model (Table~\ref{tab:capability}), and its advantage grows with capability (Figure~\ref{fig:capability}c). As the AI improves, TRACE accepts more outputs automatically (from 17\% to 67\% at $\alpha=0.15$), so human time falls from 1.62 to 0.63 units per item at $\alpha=0.15$ and from 1.36 to 0.51 at $\alpha=0.20$. Its saving relative to Deliberate-all rises from 26\% to 72\% and from 38\% to 77\%. With the 7B and 14B models TRACE also undercuts Review-all by 29--49\% of its time and matches or beats its quality at $\alpha=0.15$ (0.134 and 0.139 against 0.151 and 0.140). Selective escalation thus resolves the capability paradox. Because TRACE sends reviewers only the outputs most likely to be wrong, the reviewed stream stays rich in errors even when the AI is good, and its reviewers keep a detection rate of 0.67--0.73 at $\alpha=0.15$, against 0.45--0.58 under Review-all. One consequence is that probes matter less for strong models under TRACE: their time saving relative to TRACE-noProbe is 12--17\% for the three smaller models at $\alpha=0.15$ ($p\le0.002$) but only 10\% and 4\% for the 7B and 14B models (not significant), because routing itself already keeps vigilance high.
 
 \subsubsection{Group guarantees on shared streams}\label{sec:groupres}
 In the block streams, TRACE-G trades 1--22\% more time than TRACE for lower error and fewer violations: at the moderate targets its violation rate is 0\% (0.5B) and 7\% (1.5B) against 7\% and 30\% for TRACE (Table~\ref{tab:main}). Its real purpose shows on mixed streams, where items of all nine subjects arrive interleaved (Table~\ref{tab:mixed}). A single price then controls the average, and errors concentrate in the hardest subjects. TRACE's worst-group error is 0.19--0.25, 5--8 points above the target. TRACE-G lowers it by 1--3 points in every condition (to 0.17--0.23) and cuts the share of runs that miss the overall target to 0--10\%, at 7--26\% more human time. Review-all and CRC-static leave the worst subject at 0.30--0.36. TRACE-G does not bring every subject below the target, because the hardest subjects (econometrics and law for the 1.5B model) have residual errors near the deliberate-review floor and each sees only about 400 items, so the transient term of Theorem~\ref{thm:groups} is large. The direction of the effect, however, is consistent across all conditions.
@@ -106,7 +131,7 @@ Table~\ref{tab:sens} and Figure~\ref{fig:sens} vary the behavioural and cost par
 \centering
 \caption{Affective reviewers: residual error, human time per item and mean standard-review detection (means over 20 runs) at $\alpha=0.20$ (Qwen2.5-0.5B) and $\alpha=0.15$ (Qwen2.5-1.5B). $^\dagger$: mean error exceeds $\alpha+0.01$.}\label{tab:affect}
 \footnotesize
-\begin{tabular}{p{2.9cm}lcccccc}
+\begin{tabular}{llcccccc}
 \toprule
 & & \multicolumn{3}{c}{Qwen2.5-0.5B ($\alpha=0.20$)} & \multicolumn{3}{c}{Qwen2.5-1.5B ($\alpha=0.15$)}\\
 \cmidrule(lr){3-5}\cmidrule(lr){6-8}

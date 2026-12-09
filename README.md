@@ -10,11 +10,11 @@ special issue "Generative AI for Knowledge Work: Trust, Productivity, and Inform
 |---|---|
 | `manuscript/main.tex`, `manuscript/main.pdf` | Manuscript (elsarticle) and compiled PDF |
 | `manuscript/highlights.txt`, `manuscript/cover_letter.txt` | Submission materials |
-| `code/score_llm.py` | Scores Qwen2.5-0.5B/1.5B-Instruct on nine MMLU knowledge-work subjects |
+| `code/score_llm.py` | Scores Qwen2.5-0.5B/1.5B/3B/7B/14B-Instruct on nine MMLU knowledge-work subjects (7B/14B in 4-bit on a GPU) |
 | `code/trace_sim.py` | TRACE (renewal-optimal probing; `Trace2`), TRACE-G (multi-resolution group prices), baselines, reviewer simulator, episode runner |
-| `code/run_experiments.py` | Main, sensitivity, horizon, mixed-stream and trajectory experiments |
+| `code/run_experiments.py` | Main, sensitivity, affective-reviewer, model-capability, horizon, mixed-stream and trajectory experiments |
 | `code/analyze.py` | Tables, figures and statistics |
-| `data/llm_qwen05b.csv`, `data/llm_qwen15b.csv` | Item-level model outputs (prediction, correctness, uncertainty) |
+| `data/llm_qwen*.csv` | Item-level outputs of the five models (prediction, correctness, uncertainty) |
 | `results/` | Raw experiment results and summaries |
 
 ## Reproduce
@@ -23,12 +23,19 @@ special issue "Generative AI for Knowledge Work: Trust, Productivity, and Inform
 pip install numpy scipy scikit-learn pandas matplotlib torch transformers datasets
 python code/score_llm.py Qwen/Qwen2.5-0.5B-Instruct data/llm_qwen05b.csv
 python code/score_llm.py Qwen/Qwen2.5-1.5B-Instruct data/llm_qwen15b.csv
+# on a GPU (e.g. a Colab T4):
+python code/score_llm.py Qwen/Qwen2.5-3B-Instruct data/llm_qwen3b.csv
+python code/score_llm.py Qwen/Qwen2.5-7B-Instruct data/llm_qwen7b.csv 4bit
+python code/score_llm.py Qwen/Qwen2.5-14B-Instruct data/llm_qwen14b.csv 4bit
 export OMP_NUM_THREADS=1
 python code/run_experiments.py main
 python code/run_experiments.py sens Qwen2.5-0.5B 0.20
 python code/run_experiments.py sens Qwen2.5-1.5B 0.15
 python code/run_experiments.py horizon Qwen2.5-1.5B 0.12
 python code/run_experiments.py mixed
+python code/run_experiments.py affect Qwen2.5-0.5B 0.20
+python code/run_experiments.py affect Qwen2.5-1.5B 0.15
+python code/run_experiments.py capability
 python code/run_experiments.py traces
 python code/analyze.py
 cd manuscript && pdflatex main && bibtex main && pdflatex main && pdflatex main

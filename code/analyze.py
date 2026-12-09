@@ -407,8 +407,8 @@ def capability():
 
 def affect_table():
     lines = []; out = {}
-    names = {"neutral": "No affect", "mood": "Incidental moods", "mood+irritation": "Moods + irritation from probes",
-             "strong mood": "Strong, frequent moods"}
+    names = {"neutral": "No affect", "mood": "Moods", "mood+irritation": "Moods + irritation",
+             "strong mood": "Strong moods"}
     res = {}
     for m in MODELS:
         p = os.path.join(ROOT, "results", f"affect_{m}.csv")
@@ -416,7 +416,7 @@ def affect_table():
     if not res: return None
     for tag in names:
         first = True
-        for pol in ["Review-all", "CRC-static", "Adaptive-plugin", "TRACE-noProbe", "TRACE"]:
+        for pol in ["Review-all", "Deliberate-all", "CRC-static", "Adaptive-plugin", "TRACE-noProbe", "TRACE"]:
             cells = []
             for m, r in res.items():
                 g = r[(r.tag == tag) & (r.policy == pol)]; a = g.alpha.iloc[0]
