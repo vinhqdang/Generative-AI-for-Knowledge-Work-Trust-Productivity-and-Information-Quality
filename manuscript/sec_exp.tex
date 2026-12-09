@@ -1,0 +1,42 @@
+\section{Experimental design}\label{sec:exp}
+
+The experiments address four questions. \textbf{RQ1}: Does TRACE meet a residual-error target, and at what human-time cost, compared with established allocation policies? \textbf{RQ2}: How do the policies behave over time when the task mix shifts and reviewer vigilance drifts? \textbf{RQ3}: Which components of TRACE matter? \textbf{RQ4}: How sensitive are the conclusions to the strength of complacency, the audit rate, the cost of deliberate review and reviewer skill?
+
+\subsection{Real generative-AI outputs on professional knowledge tasks}
+To ground the evaluation in real model behaviour, we used two instruction-tuned open-weight language models of different capability, Qwen2.5-0.5B-Instruct and Qwen2.5-1.5B-Instruct \citep{qwen2024}. We asked both to answer 1,971 multiple-choice questions from the MMLU benchmark \citep{hendrycks2021} in nine knowledge-work domains: management, marketing, business ethics, public relations, microeconomics, macroeconomics, econometrics, professional accounting and professional law (a random sample of 400 of the 1,534 law questions). For each question the model was prompted zero-shot to answer with a single letter, and we recorded its next-token probability distribution over the four options. This gives, for every output, a real correctness label and real uncertainty signals: the top probability, the margin between the top two options, and the entropy. Together with the task category, these signals are the features $x_t$ available to the routing policies. Table~\ref{tab:data} reports accuracy and the discriminative power (AUROC) of the risk model per domain. The domains differ widely in difficulty, which creates natural shift.
+
+\begin{table}[t]
+\centering
+\caption{Knowledge-work items and AI performance. ``Calib.'' marks the familiar domains from which the calibration data were drawn. AUROC measures how well the risk model $\hat p$, fitted on calibration domains only, separates erroneous from correct outputs.}\label{tab:data}
+\small
+\begin{tabular}{lrcrrrr}
+\toprule
+& & & \multicolumn{2}{c}{Qwen2.5-0.5B} & \multicolumn{2}{c}{Qwen2.5-1.5B} \\
+\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Domain & $n$ & Calib. & Accuracy & AUROC & Accuracy & AUROC \\
+\midrule
+\csname @@input\endcsname tables/data.tex
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Streams and domain shift} Each experimental run (seed) draws a calibration set of 30\% of the items from four \emph{familiar} domains (management, marketing, business ethics and public relations). This mirrors an organisation that piloted GenAI on a few use cases before rolling it out. The deployment stream then consists of nine blocks of 400 items, one block per domain in random order, sampled with replacement from the items not used for calibration ($T=3{,}600$). Every stream therefore passes through unfamiliar and harder domains, for example accounting and law, that the calibration data do not represent.
+
+\subsection{Simulated reviewers}
+Human reviewers are simulated because the quantities of interest, namely missed errors and trust trajectories over thousands of items, cannot be measured ethically or affordably in a field study at this scale, and because a simulator permits controlled counterfactual comparisons across policies on identical streams. The reviewer model follows the specification of Section~\ref{sec:model} and established findings. Standard-review detection falls from $d_{\max}=0.92$ for a vigilant reviewer to $d_{\min}=0.40$ for a fully complacent one, $d_\mathsf R(\tau)=[d_{\min}+(d_{\max}-d_{\min})(1-\tau)^{1.5}]\phi(w)$, consistent with the large drops in failure detection under complacency \citep{parasuraman2010,goddard2012}. Forced deliberation is less sensitive to trust, with detection between 0.80 and 0.97 \citep{bucinca2021}. Trust follows \eqref{eq:trust} with $\kappa=0.02$ and $\kappa_n=0.06$, starting at $\tau_0=0.5$. Fatigue $\phi(w)=1-0.15\min(1,w/60)$ depends on an exponentially weighted workload $w$ (decay 0.97 per item). False overrides of correct outputs occur with probability 0.02 (standard) and 0.03 (deliberate). A revealed probe lowers trust by 15\% if caught and 40\% if missed. Time costs are $c_\mathsf R=1$, $c_\mathsf F=2.2$ (cognitive forcing roughly doubles decision time) and $c_{\mathrm{aud}}=3$ time units per audited item. The routing policies do not know any of these parameters. RQ4 varies the key ones.
+
+\subsection{Policies compared}
+We compare TRACE with nine policies:
+\begin{itemize}
+\item \textbf{AI-only}: accept every output (the productivity extreme).
+\item \textbf{Review-all}: standard review of every output (the common ``human-in-the-loop'' rule).
+\item \textbf{Deliberate-all}: forced-deliberation review of every output (the quality extreme).
+\item \textbf{CRC-oracle}: conformal risk control \citep{angelopoulos2024}. It accepts outputs with $\hat p\le\theta$, where $\theta$ is the largest threshold whose finite-sample-corrected calibration risk is at most $\alpha$, and it assumes that reviewed outputs end up correct. This is the assumption behind selective prediction and conformal selection \citep{geifman2017,jin2023,gui2024}.
+\item \textbf{CRC-static}: the same, but with a reviewer-aware loss that uses a pilot estimate of detection (0.60, the true initial value) and false override (0.02). It represents static human-aware deferral \citep{madras2018,mozannar2020}.
+\item \textbf{Adaptive-plugin}: TRACE's routing and online price, but the price is driven by the model-based estimate $\hat r_{a_t}$ alone, with no audits and no probes. It represents adaptive methods that rely on observable feedback \citep{gibbs2021,mou2026}.
+\item Three ablations: \textbf{TRACE-noProbe} (no probes, so detection is learned only from audits); \textbf{TRACE-noFeedback} (probes measure detection but are not revealed to the reviewer, so they do not recalibrate trust); and \textbf{TRACE-noFriction} (only accept or standard review).
+\end{itemize}
+TRACE uses $\eta=1$, audit rate $q=0.05$, probe rate $\rho_t\in[0.01,0.08]$, forgetting factor $\beta=0.93$, Beta$(6,4)$ and Beta$(9,1)$ priors for standard and deliberate detection, and refits a logistic risk model every 200 items. The risk model of every policy is fitted on the same calibration set.
+
+\subsection{Metrics and protocol}
+We report the \emph{residual error rate} (share of delivered outputs that are wrong, measured before any correction that an audit makes, so that the figure reflects the routing policy), the \emph{violation rate} (share of runs whose residual error exceeds $\alpha$), and \emph{human time per item}, which includes review, probe and audit time. Quality targets are $\alpha\in\{0.14,0.16,0.20,0.25\}$ for the weaker 0.5B model and $\alpha\in\{0.07,0.09,0.12,0.15\}$ for the 1.5B model. For each model these span the range from targets that only near-universal deliberate review can meet to targets that leave room for automation. Each configuration is run with 30 seeds that share streams and reviewer randomness across policies, so comparisons are paired. We test differences with two-sided Wilcoxon signed-rank tests over seeds.

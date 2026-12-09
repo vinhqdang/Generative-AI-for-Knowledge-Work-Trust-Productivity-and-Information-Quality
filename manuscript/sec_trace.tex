@@ -1,0 +1,66 @@
+\section{The TRACE algorithm}\label{sec:trace}
+
+\input{fig_framework.tex}
+
+TRACE keeps four quantities up to date: a risk model $\hat p(x)$ for the probability that an AI output is erroneous; Beta posteriors for the reviewer's current detection rates $\hat d_\mathsf R,\hat d_\mathsf F$ and false-override rate $\hat f$; a shadow price of error $\lambda_t\ge0$; and a probe rate $\rho_t$.
+
+\paragraph{Lagrangian routing} For item $t$ with signal $x_t$, TRACE computes the predicted residual risk of each action,
+\begin{equation}\label{eq:risk}
+\hat r_\mathsf A=\hat p_t,\quad \hat r_\mathsf R=\hat p_t(1-\hat d_\mathsf R)+(1-\hat p_t)\hat f,\quad \hat r_\mathsf F=\hat p_t(1-\hat d_\mathsf F)+(1-\hat p_t)\hat f_\mathsf F,
+\end{equation}
+and chooses $a_t=\arg\min_{a\in\mathcal A}\{c_a+\lambda_t\hat r_a\}$. This is the per-item Lagrangian relaxation of \eqref{eq:problem}: $\lambda_t$ is the number of minutes of human time the organisation is willing to spend to avoid one delivered error. The rule yields two thresholds on $\hat p_t$. Low-risk outputs are accepted, medium-risk outputs receive standard review, and high-risk outputs receive forced deliberation. Both thresholds move with $\lambda_t$ and with the estimated vigilance of the reviewer. When the reviewer becomes complacent ($\hat d_\mathsf R$ falls), the value of standard review falls, and TRACE shifts outputs either to deliberate review or, if review no longer pays, to acceptance while increasing probing.
+
+\paragraph{Blinded audits and the doubly-robust error estimate} After routing, the item is audited with probability $q_t\ge q_{\min}$, independently of everything else and without the reviewer knowing which items are audited. An audit reveals $Y_t$ and $E_t$. TRACE forms the doubly-robust estimate
+\begin{equation}\label{eq:dr}
+\hat e_t=\hat r_{a_t}+\frac{Z_t}{q_t}\big(E_t-\hat r_{a_t}\big),\qquad Z_t=\mathbb{1}\{\text{item $t$ audited}\}.
+\end{equation}
+The first term is the model's prediction, which carries the information in $\hat p$ and $\hat d$. The second term is an inverse-probability-weighted correction \citep{horvitz1952} that removes any bias in that prediction \citep{dudik2011}. Audit labels are also used to refit $\hat p$ periodically, and audited reviewed items update $\hat d$ and $\hat f$.
+
+\paragraph{Online price update} The shadow price follows projected dual ascent on the quality constraint,
+\begin{equation}\label{eq:dual}
+\lambda_{t+1}=\max\{0,\ \lambda_t+\eta(\hat e_t-\alpha)\}.
+\end{equation}
+The price rises when estimated residual error exceeds the target and falls when quality is better than needed, which releases human time. The update has the same form as adaptive conformal inference \citep{gibbs2021}, but it acts on a price that trades time against error, and its feedback signal is an unbiased audit-based estimate rather than an observed miscoverage.
+
+\paragraph{Calibration probes and the complacency detector} Before each item, with probability $\rho_t$, TRACE inserts a probe, an output known to be erroneous (for example, from a bank of previously audited errors), into the review queue of the currently dominant review mode. A probe measures detection directly: catches and misses update the corresponding Beta posterior with exponential forgetting (factor $\beta$), so the estimate tracks drifting vigilance. After the reviewer's decision the probe is revealed, and this feedback recalibrates trust (Proposition~\ref{prop:spiral}). The probe rate rises when either of two signals indicates a need. The first is posterior uncertainty about $d_\mathsf R$. The second is an \emph{unlabelled complacency signal} $g_t$, the reviewer's realised flag count over a recent window divided by the count the model predicts, $\sum(\hat p\hat d+(1-\hat p)\hat f)$. A value of $g_t$ well below one indicates that the reviewer is flagging less than expected. We set $\rho_t=\rho_{\min}+(\rho_{\max}-\rho_{\min})\max\{u_t,\ \min(1,(1-g_t)^+/0.4)\}$, where $u_t$ is the posterior standard deviation of $d_\mathsf R$ scaled to $[0,1]$. Algorithm~\ref{alg:trace} summarises TRACE.
+
+\begin{algorithm}[t]
+\caption{TRACE: Trust-Regulated, Audit-Calibrated Escalation}\label{alg:trace}
+\small
+\KwIn{target $\alpha$; costs $c_\mathsf R,c_\mathsf F,c_{\mathrm{aud}}$; audit rate $q$; step $\eta$; probe bounds $\rho_{\min},\rho_{\max}$; forgetting $\beta$; calibration set $\mathcal D_0$}
+Fit $\hat p$ on $\mathcal D_0$; initialise Beta priors for $d_\mathsf R,d_\mathsf F,f$; set $\lambda_1$ to the smallest $\lambda$ with plug-in calibration risk $\le\alpha$\;
+\For{$t=1,2,\dots$}{
+  Update $\rho_t$ from posterior uncertainty and the complacency signal $g_t$\;
+  \With{probability $\rho_t$}{insert a known-erroneous probe into the dominant review mode $m$; observe catch $H$; update Beta$(d_m)$ with forgetting $\beta$; reveal the probe to the reviewer\;}
+  Observe $x_t$; compute $\hat p_t=\hat p(x_t)$ and $\hat r_a$ for $a\in\{\mathsf A,\mathsf R,\mathsf F\}$ by \eqref{eq:risk}\;
+  $a_t\leftarrow\arg\min_a c_a+\lambda_t\hat r_a$; execute; observe reviewer flag $G_t$ if $a_t\neq\mathsf A$\;
+  Draw $Z_t\sim\mathrm{Bernoulli}(q)$ (blinded); \lIf{$Z_t=1$}{observe $Y_t,E_t$; update $\hat d_{a_t}$ or $\hat f$; store $(x_t,Y_t)$}
+  $\hat e_t\leftarrow\hat r_{a_t}+Z_t(E_t-\hat r_{a_t})/q$;\quad $\lambda_{t+1}\leftarrow\max\{0,\lambda_t+\eta(\hat e_t-\alpha)\}$\;
+  Every $K$ items refit $\hat p$ on $\mathcal D_0\cup\{\text{audited items}\}$\;
+}
+\end{algorithm}
+
+\subsection{Quality guarantee}
+Let $\mathcal H_{t-1}$ denote everything observed before item $t$.
+\begin{theorem}[Distribution-free long-run quality control]\label{thm:guarantee}
+Assume (A1) the audit indicator $Z_t$ is drawn with probability $q_t\in[q_{\min},1/2]$ that is fixed given $(\mathcal H_{t-1},x_t)$, independently of $Y_t$, of the reviewer's behaviour on item $t$, and of $E_t$; and (A2) $\hat r_{a_t}\in[0,1]$ is a function of $(\mathcal H_{t-1},x_t)$ and independent randomisation. Then, for every $T$, every sequence of items, every (possibly adversarial and history-dependent) reviewer behaviour and every misspecification of $\hat p,\hat d,\hat f$:
+\begin{enumerate}
+\item[(a)] $\displaystyle\frac1T\sum_{t=1}^T\hat e_t\le\alpha+\frac{\lambda_{T+1}}{\eta T}$ deterministically;
+\item[(b)] with probability at least $1-\delta$,
+\[\bar E_T=\frac1T\sum_{t=1}^TE_t\ \le\ \alpha+\frac{\lambda_{T+1}}{\eta T}+\frac1{q_{\min}}\sqrt{\frac{2\ln(1/\delta)}{T}}.\]
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+(a) Since $\max\{0,u\}\ge u$, $\lambda_{t+1}\ge\lambda_t+\eta(\hat e_t-\alpha)$. Summing over $t$ and using $\lambda_1\ge0$ gives $\lambda_{T+1}\ge\eta\sum_t(\hat e_t-\alpha)$.
+(b) Let $\mathcal G_t=\sigma(\mathcal H_{t-1},x_t,a_t,E_t)$ and $M_t=E_t-\hat e_t=(E_t-\hat r_{a_t})(1-Z_t/q_t)$. By (A1)--(A2), $\mathbb E[Z_t\mid\mathcal G_t]=q_t$, so $\mathbb E[M_t\mid\mathcal G_t]=0$, and $\sum_{s\le t}M_s$ is a martingale with respect to the filtration that adds $Z_t$ after $\mathcal G_t$. Since $|E_t-\hat r_{a_t}|\le1$ and $|1-Z_t/q_t|\le\max\{1,1/q_t-1\}\le1/q_{\min}$, the Azuma--Hoeffding inequality \citep{azuma1967} gives $\Pr\{\sum_tM_t\ge T\epsilon\}\le\exp(-T\epsilon^2q_{\min}^2/2)$. Setting the right-hand side to $\delta$ and combining with (a) proves the claim.
+\end{proof}
+
+The guarantee does not need a correct model of the reviewer or calibrated AI confidence. These ingredients affect only efficiency. The variance of the correction term is $(1-q_t)(E_t-\hat r_{a_t})^2/q_t$, so better risk predictions tighten the estimate and allow faster price adaptation. What \emph{is} required is organisational: audits must be random and blinded, so that reviewers cannot work harder only on items they know will be checked. The remaining term $\lambda_{T+1}/(\eta T)$ vanishes whenever the price stays bounded, which holds under a mild feasibility condition.
+
+\begin{corollary}[Bounded price]\label{cor:bounded}
+Suppose there exist $\Lambda_0$ and $\varepsilon>0$ such that, whenever $\lambda_t\ge\Lambda_0$, the routed action satisfies $\mathbb E[E_t\mid\mathcal H_{t-1}]\le\alpha-\varepsilon$; that is, sufficiently conservative routing strictly meets the target. Then $\mathbb E[\hat e_t-\alpha\mid\mathcal H_{t-1}]\le-\varepsilon$ whenever $\lambda_t\ge\Lambda_0$. Because the increments of $\lambda$ are bounded by $\eta/q_{\min}$, a drift argument \citep{hajek1982} gives an exponential tail for $\lambda_t-\Lambda_0$, uniformly in $t$. Consequently $\lambda_{T+1}/(\eta T)=O_p(1/T)$ and $\limsup_T\bar E_T\le\alpha$ almost surely.
+\end{corollary}
+
+If the target is infeasible, so that even deliberate review of every item cannot reach $\alpha$, the price grows without bound. This is itself a useful managerial signal that the AI, the reviewers or the target must change.
+
+\paragraph{Computational cost} Each step costs $O(k)$ to score $\hat p$ and $O(1)$ to update the posteriors and the price. Periodic refits of a logistic risk model are negligible, so TRACE can run in real time inside any workflow tool.

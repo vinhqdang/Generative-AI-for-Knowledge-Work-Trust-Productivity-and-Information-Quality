@@ -1,0 +1,64 @@
+"""Run all experiments reported in the manuscript."""
+import sys, os, itertools, pickle
+import numpy as np, pandas as pd
+from dataclasses import replace
+from multiprocessing import Pool
+from trace_sim import *
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA = {"Qwen2.5-0.5B": "data/llm_qwen05b.csv", "Qwen2.5-1.5B": "data/llm_qwen15b.csv"}
+SEEDS = range(30)
+ALPHAS = {"Qwen2.5-0.5B": [0.14, 0.16, 0.20, 0.25], "Qwen2.5-1.5B": [0.07, 0.09, 0.12, 0.15]}
+
+
+def load(m):
+    return add_feats(pd.read_csv(os.path.join(ROOT, DATA[m])))
+
+
+def job(args):
+    model, alpha, seed, pidx, hpkw, cfgkw, ckw, tag = args
+    df = load(model)
+    cfg = TraceCfg(alpha=alpha, **cfgkw)
+    pol = policies(alpha, cfg)[pidx]()
+    o, _ = run_episode(pol, df, seed, hp=HumanParams(**hpkw), costs=Costs(**ckw), alpha=alpha)
+    o.update(model=model, alpha=alpha, tag=tag, **{f"hp_{k}": v for k, v in hpkw.items()},
+             **{f"cfg_{k}": v for k, v in cfgkw.items()}, **{f"c_{k}": v for k, v in ckw.items()})
+    return o
+
+
+def run(jobs, out):
+    with Pool(int(os.environ.get("NPROC", 4))) as p:
+        res = p.map(job, jobs, chunksize=4)
+    pd.DataFrame(res).to_csv(os.path.join(ROOT, out), index=False)
+
+
+if __name__ == "__main__":
+    what = sys.argv[1]
+    models = [m for m in DATA if os.path.exists(os.path.join(ROOT, DATA[m]))]
+    if what == "main":
+        for m in sys.argv[2:] or models:
+            jobs = [(m, a, s, i, {}, {}, {}, "main") for a in ALPHAS[m] for s in SEEDS for i in range(10)]
+            run(jobs, f"results/main_{m}.csv")
+    elif what == "sens":
+        m = sys.argv[2]; a = float(sys.argv[3])
+        P = [3, 4, 6, 9]          # CRC-oracle, CRC-static, TRACE-noProbe, TRACE
+        P_all = [1, 2] + P
+        jobs = []
+        for k in [0.0, 0.01, 0.02, 0.04, 0.08]:
+            jobs += [(m, a, s, i, {"kappa": k, "kappa_neg": 3 * k, "trust_dynamic": k > 0}, {}, {}, f"kappa={k}") for s in range(20) for i in P_all]
+        for q in [0.02, 0.05, 0.10]:
+            jobs += [(m, a, s, i, {}, {"q": q}, {}, f"q={q}") for s in range(20) for i in [6, 9]]
+        for cf in [1.5, 3.0]:
+            jobs += [(m, a, s, i, {}, {}, {"F": cf}, f"cF={cf}") for s in range(20) for i in P_all]
+        for dm in [0.80]:
+            jobs += [(m, a, s, i, {"d_max": dm, "d_min": 0.30}, {}, {}, f"dmax={dm}") for s in range(20) for i in P_all]
+        run(jobs, f"results/sens_{m}.csv")
+    elif what == "traces":
+        out = {}
+        for m in models:
+            df = load(m); a = ALPHAS[m][2]
+            for i in [1, 4, 5, 9]:
+                pol = policies(a)[i]()
+                o, tr = run_episode(pol, df, 3, alpha=a)
+                out[(m, pol.name)] = (o, tr)
+        pickle.dump(out, open(os.path.join(ROOT, "results/traces.pkl"), "wb"))

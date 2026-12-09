@@ -1,0 +1,51 @@
+\section{Problem formulation and behavioural theory}\label{sec:model}
+
+\subsection{AI-mediated knowledge production with human review}
+A stream of knowledge-work items $t=1,2,\dots,T$ (questions to answer, analyses to draft, claims to check) is processed by a GenAI system. For item $t$ the system produces an output together with an uncertainty signal $x_t\in\mathbb{R}^k$, for example the model's probability for its answer, the margin to the runner-up and the predictive entropy. Let $Y_t\in\{0,1\}$ indicate that the AI output is erroneous. The organisation chooses an action $a_t\in\mathcal{A}=\{\mathsf{A},\mathsf{R},\mathsf{F}\}$:
+\begin{itemize}
+\item $\mathsf{A}$ (\emph{accept}): the output is used as is, at no human time cost;
+\item $\mathsf{R}$ (\emph{standard review}): a reviewer inspects the output at time cost $c_\mathsf{R}$;
+\item $\mathsf{F}$ (\emph{forced-deliberation review}): the reviewer must first commit to an independent judgement before seeing the AI output (a cognitive forcing function, \citealp{bucinca2021}), at time cost $c_\mathsf{F}>c_\mathsf{R}$.
+\end{itemize}
+A reviewer in state $s_t$ who reviews an erroneous output detects and corrects the error with probability $d_a(s_t)$, and falsely overrides a correct output with probability $f_a$. The \emph{residual error} of the delivered output is
+\begin{multline}\label{eq:E}
+E_t = Y_t\big[\mathbb{1}\{a_t=\mathsf{A}\} + \mathbb{1}\{a_t\neq\mathsf{A}\}(1-D_t)\big]\\ + (1-Y_t)\,\mathbb{1}\{a_t\neq\mathsf{A}\}\,O_t,
+\end{multline}
+where $D_t\sim\mathrm{Bernoulli}(d_{a_t}(s_t))$ indicates detection and $O_t\sim\mathrm{Bernoulli}(f_{a_t})$ a false override. Information quality is measured by the long-run residual error rate $\bar E_T=T^{-1}\sum_t E_t$, and productivity by the human time per item $\bar C_T=T^{-1}\sum_t c_{a_t}$, which also includes the time for probes and audits defined below. The manager's problem is
+\begin{equation}\label{eq:problem}
+\min_{\text{policy}}\ \bar C_T \quad\text{subject to}\quad \bar E_T\le \alpha,
+\end{equation}
+where $\alpha$ is a quality target such as ``at most 10\% of delivered answers may be wrong''. Two features separate \eqref{eq:problem} from standard deferral problems.
+
+\paragraph{Unobservable misses} The organisation observes the reviewer's flag $G_t$, which equals one when the reviewer changes the output, but not $Y_t$ or $E_t$. A missed error ($Y_t=1$, $D_t=0$) looks exactly like a correct output. Ground truth is available only from costly \emph{audits} by an independent expert, at cost $c_{\mathrm{aud}}$ per audited item.
+
+\paragraph{Endogenous vigilance} The reviewer state $s_t=(\tau_t,w_t)$ consists of trust in the AI, $\tau_t\in[0,1]$, and recent workload $w_t$. Detection falls as trust and workload rise, $\partial d_a/\partial\tau\le 0$ and $\partial d_a/\partial w\le0$, as documented for automation complacency \citep{parasuraman2010} and vigilance decrement \citep{helton2011}. Trust moves with what the reviewer \emph{perceives}. Outputs that look correct, including errors the reviewer missed, raise trust; perceived errors lower it \citep{lee2004,dietvorst2015}. A simple specification that we use throughout is
+\begin{equation}\label{eq:trust}
+\tau_{t+1}=\begin{cases}\tau_t+\kappa(1-\tau_t) & \text{if output perceived correct},\\ \tau_t-\kappa_n\tau_t & \text{if output perceived erroneous},\end{cases}
+\end{equation}
+with $\kappa_n>\kappa>0$, reflecting that errors weigh more than successes \citep{dietvorst2015}. Accepted outputs are never seen and do not move trust. The allocation policy therefore shapes the reviewer: it decides which outputs, and hence which mix of correct and erroneous outputs, the reviewer sees.
+
+\subsection{Why reviewer feedback cannot certify quality}
+\begin{proposition}[Non-identifiability from reviewer feedback]\label{prop:nonid}
+Suppose a set of outputs is reviewed by a reviewer with detection rate $d$ and false-override rate $f=0$, and let $\pi$ be the error rate of these outputs. The flags $\{G_t\}$ depend on $(\pi,d)$ only through $\pi d$, whereas the residual error is $\pi(1-d)$. Therefore any two configurations with $\pi d=\pi' d'$ produce identically distributed reviewer feedback but residual error rates differing by $|\pi-\pi'|$. No estimator that uses only the AI signals, actions and reviewer flags can consistently estimate residual error.
+\end{proposition}
+\begin{proof}
+Given $x_t$ and $a_t\neq\mathsf A$, $G_t=Y_tD_t$ with $\Pr(G_t=1)=\pi d$, and $(x_t,a_t)$ do not depend on $d$. Hence the joint law of the observables is the same under $(\pi,d)$ and $(\pi',d')$ whenever $\pi d=\pi'd'$. The residual error is $\pi-\pi d$, which differs by $\pi-\pi'$.
+\end{proof}
+As an example, a reviewer who flags 20\% of outputs could be a vigilant reviewer ($d=0.8$) facing a 25\% AI error rate, so that 5\% of delivered outputs are wrong, or a complacent reviewer ($d=0.5$) facing a 40\% error rate, so that 20\% are wrong. Dashboards built from correction counts cannot tell the two apart. Ground-truth information on the deployment stream, from audits or from known-erroneous probes, is necessary. TRACE uses both.
+
+\subsection{The complacency spiral}
+Write $\pi_e(\tau)=p\,d(\tau)+(1-p)f$ for the probability that the reviewer perceives an error, where $p$ is the error rate \emph{among reviewed outputs}. Suppose the system also inserts known-erroneous probes at rate $\rho$ per reviewed item, and reveals each probe afterwards, so that trust falls by a factor $h$ after a caught probe and by $m\ge h$ after a missed one. The expected one-step drift of trust under \eqref{eq:trust} is
+\begin{equation}\label{eq:drift}
+\Delta(\tau;p,\rho)=\kappa(1-\tau)\big(1-\pi_e(\tau)\big)-\kappa_n\tau\,\pi_e(\tau)-\rho\,\tau\big[d(\tau)h+(1-d(\tau))m\big].
+\end{equation}
+\begin{proposition}[Equilibrium trust]\label{prop:spiral}
+(i) $\Delta(0)>0>\Delta(1)$, so a mean-field equilibrium $\tau^\ast\in(0,1)$ with $\Delta(\tau^\ast)=0$ exists. If $d$ does not depend on $\tau$ and $\rho=0$, then $\tau^\ast=\kappa(1-\pi_e)/[\kappa(1-\pi_e)+\kappa_n\pi_e]$.
+(ii) At any stable equilibrium ($\partial\Delta/\partial\tau<0$), $\tau^\ast$ is strictly decreasing in $p$ and in $\rho$. Equilibrium detection $d(\tau^\ast)$ therefore increases with the error rate of the reviewed stream and with the probe rate.
+(iii) The probe rate required to hold trust at a target level $\bar\tau$ is
+$\rho(\bar\tau)=\max\{0,\,[\kappa(1-\bar\tau)(1-\pi_e(\bar\tau))-\kappa_n\bar\tau\pi_e(\bar\tau)]/(\bar\tau[d(\bar\tau)h+(1-d(\bar\tau))m])\}$.
+\end{proposition}
+\begin{proof}
+(i) $\Delta(0)=\kappa(1-\pi_e(0))>0$ when $\pi_e(0)<1$, and $\Delta(1)=-\kappa_n\pi_e(1)-\rho[\cdot]<0$ when $\pi_e(1)>0$. Existence follows from continuity, and the closed form from solving the linear equation. (ii) $\partial\Delta/\partial\pi_e=-\kappa(1-\tau)-\kappa_n\tau<0$ and $\partial\pi_e/\partial p=d-f>0$, so $\partial\Delta/\partial p<0$. Also $\partial\Delta/\partial\rho<0$. By the implicit function theorem, $\mathrm{d}\tau^\ast/\mathrm{d}p=-(\partial\Delta/\partial p)/(\partial\Delta/\partial\tau)<0$, and likewise for $\rho$. Since $d$ is non-increasing in $\tau$, detection rises. (iii) Solve $\Delta(\bar\tau;p,\rho)=0$ for $\rho$.
+\end{proof}
+Proposition~\ref{prop:spiral} formalises a \emph{review paradox}. The more accurate the AI looks to the reviewer, whether because the model really is accurate or because the reviewer is shown mostly easy outputs, the higher equilibrium trust and the lower the reviewer's chance of catching the errors that remain. Blanket ``review everything'' policies are especially exposed. They feed the reviewer a stream dominated by correct outputs and so maximise complacency. Selective escalation partly counteracts the spiral by raising the error rate of the reviewed stream, and probes counteract it directly. Unlike displaying confidence scores or explanations, probes need no change in the reviewer's interface.
