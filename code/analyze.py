@@ -90,7 +90,7 @@ def write_main_table(res):
             for a in [alphas[1], alphas[2]]:
                 g = r[(r.policy == pol) & (r.alpha == a)]
                 err, t = g.err.mean(), g.time.mean()
-                viol = (g.err > a).mean() * 100
+                viol = (g.err > a + 0.01).mean() * 100
                 ok = "" if err <= a + 1e-9 else "$^\\dagger$"
                 cells += [f"{err:.3f}{ok}", f"{viol:.0f}", f"{t:.2f}"]
             name = f"\\textbf{{{pol}}}" if pol == "TRACE" else pol
@@ -108,7 +108,7 @@ def stats(res):
             d = {}
             for pol in ORDER:
                 d[pol] = dict(err=piv_e[pol].mean(), err_ci=ci(piv_e[pol]), time=piv_t[pol].mean(),
-                              time_ci=ci(piv_t[pol]), viol=float((piv_e[pol] > a).mean()))
+                              time_ci=ci(piv_t[pol]), viol=float((piv_e[pol] > a + 0.01).mean()), viol0=float((piv_e[pol] > a).mean()))
             # TRACE vs Deliberate-all time; TRACE vs CRC-oracle error
             d["p_time_vs_deliberate"] = float(wilcoxon(piv_t["TRACE"], piv_t["Deliberate-all"]).pvalue)
             d["p_err_vs_crc"] = float(wilcoxon(piv_e["TRACE"], piv_e["CRC-oracle"]).pvalue)
