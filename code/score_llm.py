@@ -1,4 +1,6 @@
-"""Score open-weight LLMs on knowledge-work MMLU subjects.
+"""Usage: python score_llm.py MODEL OUT.csv [none|4bit]
+
+Score open-weight LLMs on knowledge-work MMLU subjects.
 
 For each question the model's next-token distribution over the answer
 letters A-D is recorded, giving a prediction, its correctness and
@@ -15,9 +17,19 @@ SUBJECTS = ["management", "marketing", "business_ethics", "public_relations",
 LAW_SAMPLE = 400
 model_name = sys.argv[1]
 out = sys.argv[2]
+quant = sys.argv[3] if len(sys.argv) > 3 else "none"
 torch.set_num_threads(4)
+dev = "cuda" if torch.cuda.is_available() else "cpu"
 tok = AutoTokenizer.from_pretrained(model_name)
-model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=torch.float32)
+if quant == "4bit":
+    from transformers import BitsAndBytesConfig
+    model = AutoModelForCausalLM.from_pretrained(model_name, device_map="auto",
+        quantization_config=BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
+                                               bnb_4bit_compute_dtype=torch.float16))
+elif dev == "cuda":
+    model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=torch.float16).to(dev)
+else:
+    model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=torch.float32)
 model.eval()
 letters = ["A", "B", "C", "D"]
 letter_ids = [tok.encode(" " + l, add_special_tokens=False)[-1] for l in letters]
@@ -41,9 +53,9 @@ for subj in SUBJECTS:
         msgs = [{"role": "user", "content": user}]
         prompt = tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
         prompt += "Answer:"
-        enc = tok(prompt, return_tensors="pt", truncation=True, max_length=2048)
+        enc = tok(prompt, return_tensors="pt", truncation=True, max_length=2048).to(model.device)
         with torch.no_grad():
-            logits = model(**enc).logits[0, -1]
+            logits = model(**enc).logits[0, -1].float().cpu()
         lp = torch.log_softmax(logits, -1)
         s = torch.stack([torch.logsumexp(torch.stack([lp[a], lp[b]]), 0)
                          for a, b in zip(letter_ids, letter_ids2)])

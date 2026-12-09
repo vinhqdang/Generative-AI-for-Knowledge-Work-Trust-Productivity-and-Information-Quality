@@ -54,25 +54,41 @@ class HumanParams:
     fa_R: float = 0.02       # false override of a correct output (standard)
     fa_F: float = 0.03       # false override (forced deliberation)
     trust_dynamic: bool = True
+    # Affective state (valence v in [-1, 1]: negative = irritated/angry, positive = happy)
+    affect: bool = False
+    aff_rate: float = 0.01      # per-item probability of an incidental mood episode
+    aff_persist: float = 0.98   # mood decays towards neutral
+    aff_trust: float = 0.15     # happy raises, angry lowers effective trust (Dunn & Schweitzer, 2005)
+    aff_heur: float = 0.25      # strong moods of either sign induce heuristic processing
+    aff_probe: float = 0.0      # irritation caused by a revealed missed probe
 
 
 class HumanReviewer:
     def __init__(self, hp: HumanParams, rng):
         self.hp, self.rng = hp, rng
-        self.tau, self.w = hp.tau0, 0.0
+        self.tau, self.w, self.v = hp.tau0, 0.0, 0.0
 
     def fatigue(self):
         return 1 - self.hp.fat_max * min(1.0, self.w / self.hp.fat_scale)
 
     def det(self, mode):
         hp, phi = self.hp, self.fatigue()
-        v = (1 - self.tau)
+        tau = self.tau
+        if hp.affect:
+            tau = min(1.0, max(0.0, tau + hp.aff_trust * self.v))
+            phi *= 1 - hp.aff_heur * abs(self.v)
+        v = (1 - tau)
         if mode == "R":
             return (hp.d_min + (hp.d_max - hp.d_min) * v ** hp.gamma) * phi
         return (hp.dF_min + (hp.dF_max - hp.dF_min) * v ** (hp.gamma / 3)) * phi
 
     def tick(self, t_spent):
         self.w = self.hp.fat_decay * self.w + t_spent
+        hp = self.hp
+        if hp.affect:
+            self.v *= hp.aff_persist
+            if self.rng.random() < hp.aff_rate:
+                self.v = (1 if self.rng.random() < 0.5 else -1) * self.rng.uniform(0.5, 1.0)
 
     def review(self, wrong, mode, probe=False):
         """Return (detected_error, final_output_wrong)."""
@@ -89,6 +105,8 @@ class HumanReviewer:
         if hp.trust_dynamic:
             if probe:  # probes are revealed afterwards -> calibration feedback
                 self.tau *= (1 - (hp.probe_hit if hit else hp.probe_miss))
+                if hp.affect and not hit:
+                    self.v = max(-1.0, self.v - hp.aff_probe)
             elif perceived_err:
                 self.tau -= hp.kappa_neg * self.tau
             else:

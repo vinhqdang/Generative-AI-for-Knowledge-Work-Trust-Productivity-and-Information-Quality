@@ -7,12 +7,16 @@ from trace_sim import *
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = {"Qwen2.5-0.5B": "data/llm_qwen05b.csv", "Qwen2.5-1.5B": "data/llm_qwen15b.csv"}
+SCALE = {"Qwen2.5-0.5B": "data/llm_qwen05b.csv", "Qwen2.5-1.5B": "data/llm_qwen15b.csv",
+         "Qwen2.5-3B": "data/llm_qwen3b.csv", "Qwen2.5-7B": "data/llm_qwen7b.csv",
+         "Qwen2.5-14B": "data/llm_qwen14b.csv"}
+CAP_ALPHAS = [0.15, 0.20]
 SEEDS = range(30)
 ALPHAS = {"Qwen2.5-0.5B": [0.14, 0.16, 0.20, 0.25], "Qwen2.5-1.5B": [0.10, 0.12, 0.15, 0.20]}
 
 
 def load(m):
-    return add_feats(pd.read_csv(os.path.join(ROOT, DATA[m])))
+    return add_feats(pd.read_csv(os.path.join(ROOT, SCALE[m])))
 
 
 def job(args):
@@ -85,6 +89,21 @@ if __name__ == "__main__":
             with Pool(int(os.environ.get("NPROC", 4))) as p:
                 res = p.map(job_m, jobs, chunksize=2)
             pd.DataFrame(res).to_csv(os.path.join(ROOT, f"results/mixed_{m}.csv"), index=False)
+    elif what == "affect":
+        # Affective reviewers: incidental mood episodes, with and without irritation from missed probes
+        m = sys.argv[2]; a = float(sys.argv[3])
+        P_all = [1, 2, 4, 5, 6, 11]
+        sc = {"neutral": {}, "mood": {"affect": True},
+              "mood+irritation": {"affect": True, "aff_probe": 0.5},
+              "strong mood": {"affect": True, "aff_rate": 0.03, "aff_heur": 0.4, "aff_trust": 0.3}}
+        jobs = [(m, a, s, i, hp, {}, {}, tag) for tag, hp in sc.items() for s in range(20) for i in P_all]
+        run(jobs, f"results/affect_{m}.csv")
+    elif what == "capability":
+        # Same quality contract across AI models of increasing capability
+        ms = [m for m in SCALE if os.path.exists(os.path.join(ROOT, SCALE[m]))]
+        jobs = [(m, a, s, i, {}, {}, {}, "capability") for m in ms for a in CAP_ALPHAS
+                for s in range(20) for i in [1, 2, 4, 5, 6, 11]]
+        run(jobs, "results/capability.csv")
     elif what == "traces":
         out = {}
         for m in models:

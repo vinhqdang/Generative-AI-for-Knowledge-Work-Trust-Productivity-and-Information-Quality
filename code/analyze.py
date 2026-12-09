@@ -345,6 +345,92 @@ def mixed_table():
     open(os.path.join(TAB, "mixed.tex"), "w").write("\n".join(lines))
 
 
+SCALE = ["Qwen2.5-0.5B", "Qwen2.5-1.5B", "Qwen2.5-3B", "Qwen2.5-7B", "Qwen2.5-14B"]
+
+
+def capability():
+    p = os.path.join(ROOT, "results", "capability.csv")
+    if not os.path.exists(p): return None
+    r = pd.read_csv(p)
+    ms = [m for m in SCALE if m in r.model.values]
+    rows = []
+    for m in ms:
+        g = r[r.model == m]
+        acc = 1 - g.ai_err.mean()
+        ra = g[g.policy == "Review-all"]
+        row = dict(model=m, acc=acc, ra_err=ra.err.mean(), caught=(1 - ra.err / ra.ai_err).mean(),
+                   ra_det=ra.mean_det.mean(), ra_trust=ra.final_trust.mean())
+        for a in sorted(g.alpha.unique()):
+            ga = g[g.alpha == a]
+            tr = ga[ga.policy == "TRACE"].set_index("seed"); de = ga[ga.policy == "Deliberate-all"].set_index("seed")
+            npb = ga[ga.policy == "TRACE-noProbe"].set_index("seed")
+            row.update({f"tr_err_{a}": tr.err.mean(), f"tr_time_{a}": tr.time.mean(),
+                        f"tr_A_{a}": tr.share_A.mean(), f"tr_det_{a}": tr.mean_det.mean(),
+                        f"save_{a}": 1 - tr.time.mean() / de.time.mean(),
+                        f"save_np_{a}": 1 - tr.time.mean() / npb.time.mean(),
+                        f"p_np_{a}": wilcoxon(tr.time, npb.time.loc[tr.index]).pvalue,
+                        f"plug_err_{a}": ga[ga.policy == "Adaptive-plugin"].err.mean(),
+                        f"crc_err_{a}": ga[ga.policy == "CRC-static"].err.mean(),
+                        f"de_err_{a}": de.err.mean()})
+        rows.append(row)
+    c = pd.DataFrame(rows)
+    c.to_csv(os.path.join(ROOT, "results", "capability_summary.csv"), index=False)
+    al = sorted(r.alpha.unique())
+    lines = []
+    for _, x in c.iterrows():
+        cells = [x.model.replace("Qwen2.5-", ""), f"{x.acc:.3f}", f"{x.ra_err:.3f}", f"{x.caught*100:.0f}",
+                 f"{x.ra_det:.2f}"]
+        for a in al:
+            d = "" if x[f"tr_err_{a}"] <= a + 0.01 else "$^\\dagger$"
+            cells += [f"{x[f'tr_err_{a}']:.3f}{d}", f"{x[f'tr_time_{a}']:.2f}", f"{x[f'save_{a}']*100:.0f}"]
+        lines.append(" & ".join(cells) + " \\\\")
+    open(os.path.join(TAB, "capability.tex"), "w").write("\n".join(lines))
+    fig, ax = plt.subplots(1, 3, figsize=(10, 2.9))
+    ax[0].plot(c.acc, c.caught, "s-", color=COL["Review-all"], label="AI errors caught")
+    ax[0].plot(c.acc, c.ra_det, "D--", color="#7f7f7f", label="Detection rate")
+    ax[0].set_xlabel("AI accuracy"); ax[0].set_ylabel("Review-all"); ax[0].legend(frameon=False)
+    ax[0].set_title("(a) Effectiveness of review-all", fontsize=9)
+    for a, ls in zip(al, ["-", "--"]):
+        ax[1].plot(c.acc, c.ra_err, "s-", color=COL["Review-all"], label="Review-all" if a == al[0] else None)
+        ax[1].plot(c.acc, c[f"tr_err_{a}"], "o" + ls, color=COL["TRACE"], label=f"TRACE, $\\alpha$={a:.2f}")
+        ax[1].axhline(a, color="k", ls=":", lw=0.8)
+        ax[2].plot(c.acc, c[f"tr_time_{a}"], "o" + ls, color=COL["TRACE"], label=f"TRACE, $\\alpha$={a:.2f}")
+    ax[2].axhline(1.0, color=COL["Review-all"], lw=1, label="Review-all")
+    ax[2].axhline(2.2, color=COL["Deliberate-all"], lw=1, label="Deliberate-all")
+    ax[1].set_xlabel("AI accuracy"); ax[1].set_ylabel("Residual error"); ax[1].legend(frameon=False, fontsize=7)
+    ax[1].set_title("(b) Delivered quality", fontsize=9)
+    ax[2].set_xlabel("AI accuracy"); ax[2].set_ylabel("Human time per item"); ax[2].legend(frameon=False, fontsize=7)
+    ax[2].set_title("(c) Human time", fontsize=9)
+    fig.tight_layout(); fig.savefig(os.path.join(FIG, "capability.pdf")); plt.close(fig)
+    return c
+
+
+def affect_table():
+    lines = []; out = {}
+    names = {"neutral": "No affect", "mood": "Incidental moods", "mood+irritation": "Moods + irritation from probes",
+             "strong mood": "Strong, frequent moods"}
+    res = {}
+    for m in MODELS:
+        p = os.path.join(ROOT, "results", f"affect_{m}.csv")
+        if os.path.exists(p): res[m] = pd.read_csv(p)
+    if not res: return None
+    for tag in names:
+        first = True
+        for pol in ["Review-all", "CRC-static", "Adaptive-plugin", "TRACE-noProbe", "TRACE"]:
+            cells = []
+            for m, r in res.items():
+                g = r[(r.tag == tag) & (r.policy == pol)]; a = g.alpha.iloc[0]
+                d = "" if g.err.mean() <= a + 0.01 else "$^\\dagger$"
+                cells += [f"{g.err.mean():.3f}{d}", f"{g.time.mean():.2f}", f"{g.mean_det.mean():.2f}"]
+                out[(m, tag, pol)] = (g.err.mean(), g.time.mean(), g.mean_det.mean())
+            lab = names[tag] if first else ""
+            lines.append(f"{lab} & {pol} & " + " & ".join(cells) + " \\\\")
+            first = False
+        lines.append("\\addlinespace")
+    open(os.path.join(TAB, "affect.tex"), "w").write("\n".join(lines[:-1]))
+    return out
+
+
 if __name__ == "__main__":
     t = data_table(); print(t.round(3).to_string())
     res = main_tables()
@@ -354,3 +440,6 @@ if __name__ == "__main__":
             print(k, {p: (round(v[p]["err"], 3), round(v[p]["time"], 2), v[p]["viol"]) for p in ORDER})
             print("   ", {kk: (round(vv, 4) if isinstance(vv, float) else vv) for kk, vv in v.items() if kk not in ORDER})
     fig_traces(); fig_theory(); sens(); horizon(); sens_table(); mixed_table()
+    c = capability(); print(c.round(3).T.to_string() if c is not None else '')
+    af = affect_table()
+    if af: [print(k, [round(x, 3) for x in v]) for k, v in af.items()]
