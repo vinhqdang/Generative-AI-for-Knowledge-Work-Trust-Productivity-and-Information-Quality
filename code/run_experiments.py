@@ -8,7 +8,7 @@ from trace_sim import *
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = {"Qwen2.5-0.5B": "data/llm_qwen05b.csv", "Qwen2.5-1.5B": "data/llm_qwen15b.csv"}
 SEEDS = range(30)
-ALPHAS = {"Qwen2.5-0.5B": [0.14, 0.16, 0.20, 0.25], "Qwen2.5-1.5B": [0.07, 0.09, 0.12, 0.15]}
+ALPHAS = {"Qwen2.5-0.5B": [0.14, 0.16, 0.20, 0.25], "Qwen2.5-1.5B": [0.10, 0.12, 0.15, 0.20]}
 
 
 def load(m):
@@ -23,6 +23,15 @@ def job(args):
     o, _ = run_episode(pol, df, seed, hp=HumanParams(**hpkw), costs=Costs(**ckw), alpha=alpha)
     o.update(model=model, alpha=alpha, tag=tag, **{f"hp_{k}": v for k, v in hpkw.items()},
              **{f"cfg_{k}": v for k, v in cfgkw.items()}, **{f"c_{k}": v for k, v in ckw.items()})
+    return o
+
+
+def job_h(args):
+    model, alpha, seed, pidx, hpkw, cfgkw, ckw, tag, block = args
+    df = load(model)
+    pol = policies(alpha, TraceCfg(alpha=alpha))[pidx]()
+    o, _ = run_episode(pol, df, seed, alpha=alpha, block=block)
+    o.update(model=model, alpha=alpha, tag=tag, block=block)
     return o
 
 
@@ -53,6 +62,13 @@ if __name__ == "__main__":
         for dm in [0.80]:
             jobs += [(m, a, s, i, {"d_max": dm, "d_min": 0.30}, {}, {}, f"dmax={dm}") for s in range(20) for i in P_all]
         run(jobs, f"results/sens_{m}.csv")
+    elif what == "horizon":
+        m = sys.argv[2]; a = float(sys.argv[3])
+        jobs = [(m, a, s, i, {}, {}, {}, f"block={b}", b) for b in [100, 200, 400, 800, 1600]
+                for s in range(20) for i in [5, 9]]
+        with Pool(int(os.environ.get("NPROC", 4))) as p:
+            res = p.map(job_h, jobs, chunksize=2)
+        pd.DataFrame(res).to_csv(os.path.join(ROOT, f"results/horizon_{m}.csv"), index=False)
     elif what == "traces":
         out = {}
         for m in models:

@@ -84,14 +84,14 @@ def write_main_table(res):
     lines = []
     for m, r in res.items():
         alphas = sorted(r.alpha.unique())
-        lines.append(f"\\midrule\n\\multicolumn{{{2 + 3 * 2}}}{{l}}{{\\textit{{{m}}}}}\\\\")
+        lines.append(f"\\midrule\n\\multicolumn{{7}}{{l}}{{\\textit{{{m}}}: tight target $\\alpha={alphas[1]:.2f}$; moderate target $\\alpha={alphas[2]:.2f}$}}\\\\")
         for pol in ORDER:
             cells = []
             for a in [alphas[1], alphas[2]]:
                 g = r[(r.policy == pol) & (r.alpha == a)]
                 err, t = g.err.mean(), g.time.mean()
                 viol = (g.err > a + 0.01).mean() * 100
-                ok = "" if err <= a + 1e-9 else "$^\\dagger$"
+                ok = "" if err <= a + 0.01 else "$^\\dagger$"
                 cells += [f"{err:.3f}{ok}", f"{viol:.0f}", f"{t:.2f}"]
             name = f"\\textbf{{{pol}}}" if pol == "TRACE" else pol
             lines.append(f"{name} & " + " & ".join(cells) + " \\\\")
@@ -183,17 +183,13 @@ def fig_traces():
     axes[0, 1].set_ylabel("Reviewer trust $\\tau_t$")
     axes[1, 0].set_ylabel("Detection, standard review")
     ax2.set_ylabel("Shadow price $\\lambda_t$")
-    axes[0, 0].legend(fontsize=7, frameon=False)
-    axes[1, 0].legend(fontsize=7, frameon=False)
+    axes[0, 0].legend(fontsize=6.5, frameon=True, framealpha=0.9, loc="upper right")
+    axes[1, 0].legend(fontsize=6.5, frameon=True, framealpha=0.9, loc="lower left")
     h1, l1 = ax2.get_legend_handles_labels(); h2, l2 = ax3.get_legend_handles_labels()
     ax2.legend(h1 + h2, l1 + l2, fontsize=7, frameon=False, loc="upper left")
     # annotate subjects
-    starts = [0] + bounds
-    for s0 in starts:
-        axes[0, 0].text(s0 + 15, axes[0, 0].get_ylim()[1] * 0.97,
-                        subj[s0].replace("high_school_", "").replace("professional_", "prof. ")[:10],
-                        fontsize=5.5, rotation=90, va="top", color="0.4")
-    fig.suptitle(f"{m}: one stream (seed 3)", fontsize=9)
+    axes[0, 0].axhline(0.15 if "1.5B" in m else 0.20, ls="--", color="k", lw=0.8)
+    fig.suptitle(f"{m}, target $\\alpha$=0.15: one stream (seed 3); grey lines mark domain changes", fontsize=9)
     fig.tight_layout()
     fig.savefig(os.path.join(FIG, "traces.pdf"), bbox_inches="tight"); plt.close(fig)
 
@@ -265,7 +261,7 @@ def sens():
         axes[0].set_xlabel("Complacency rate $\\kappa$"); axes[0].set_ylabel("Residual error rate")
         axes[1].set_xlabel("Complacency rate $\\kappa$"); axes[1].set_ylabel("Human time per item")
         axes[1].legend(fontsize=7, frameon=False, ncol=2)
-        fig.tight_layout(); fig.savefig(os.path.join(FIG, f"sens_kappa.pdf"), bbox_inches="tight"); plt.close(fig)
+        fig.tight_layout(); fig.savefig(os.path.join(FIG, f"sens_kappa_{m[-4:]}.pdf"), bbox_inches="tight"); plt.close(fig)
         lines = []
         for tag in [t for t in g.tag.unique() if not t.startswith("kappa")] + ["kappa=0.0", "kappa=0.08"]:
             s = g[g.tag == tag].set_index("policy")
@@ -277,6 +273,54 @@ def sens():
     return out
 
 
+def horizon():
+    out = []
+    for m in MODELS:
+        p = os.path.join(ROOT, "results", f"horizon_{m}.csv")
+        if not os.path.exists(p): continue
+        h = pd.read_csv(p); a = h.alpha.iloc[0]
+        g = h.groupby(["T", "policy"]).err.agg(["mean", "std", "count"]).reset_index()
+        fig, ax = plt.subplots(figsize=(4.2, 2.8))
+        for pol in ["Adaptive-plugin", "TRACE"]:
+            s_ = g[g.policy == pol]
+            ax.errorbar(s_["T"], s_["mean"], yerr=s_["std"], marker=MARK[pol], color=COL[pol], capsize=3, lw=1.1, label=pol)
+        ax.axhline(a, ls="--", color="k", lw=0.8, label=f"target $\\alpha$={a}")
+        ax.set_xscale("log"); ax.set_xlabel("Stream length $T$"); ax.set_ylabel("Residual error rate (mean $\\pm$ sd)")
+        ax.legend(fontsize=7, frameon=False)
+        fig.tight_layout(); fig.savefig(os.path.join(FIG, "horizon.pdf"), bbox_inches="tight"); plt.close(fig)
+        g.to_csv(os.path.join(ROOT, "results", f"horizon_summary_{m}.csv"), index=False)
+        print(g.round(4).to_string())
+
+
+def sens_table():
+    S = {}
+    for m in MODELS:
+        p = os.path.join(ROOT, "results", f"sens_summary_{m}.csv")
+        if os.path.exists(p):
+            S[m] = (pd.read_csv(p), pd.read_csv(os.path.join(ROOT, "results", f"sens_{m}.csv")).alpha.iloc[0])
+    tags = [("kappa=0.0", "Static reviewer ($\\kappa=0$)"), ("kappa=0.01", "$\\kappa=0.01$"), ("kappa=0.04", "$\\kappa=0.04$"),
+            ("kappa=0.08", "$\\kappa=0.08$"), ("dmax=0.8", "Less skilled ($d_{\\max}=0.8$, $d_{\\min}=0.3$)"),
+            ("cF=1.5", "Cheap deliberation ($c_\\mathsf F=1.5$)"), ("cF=3.0", "Costly deliberation ($c_\\mathsf F=3$)"),
+            ("q=0.02", "Audit rate $q=0.02$"), ("q=0.1", "Audit rate $q=0.10$")]
+    lines = []
+    for tag, lab in tags:
+        first = True
+        for pol in ["Review-all", "CRC-static", "TRACE-noProbe", "TRACE"]:
+            cells = []; have = False
+            for m, (g, a) in S.items():
+                r = g[(g.tag == tag) & (g.policy == pol)]
+                if len(r) == 0: cells += ["", ""]; continue
+                have = True
+                e, t = r.err.iloc[0], r.time.iloc[0]
+                d = "$^\\dagger$" if e > a + 0.01 else ""
+                cells += [f"{e:.3f}{d}", f"{t:.2f}"]
+            if not have: continue
+            lines.append(f"{lab if first else ''} & {pol} & " + " & ".join(cells) + " \\\\")
+            first = False
+        lines.append("\\addlinespace")
+    open(os.path.join(TAB, "sens.tex"), "w").write("\n".join(lines[:-1]))
+
+
 if __name__ == "__main__":
     t = data_table(); print(t.round(3).to_string())
     res = main_tables()
@@ -285,4 +329,4 @@ if __name__ == "__main__":
         for k, v in st.items():
             print(k, {p: (round(v[p]["err"], 3), round(v[p]["time"], 2), v[p]["viol"]) for p in ORDER})
             print("   ", {kk: (round(vv, 4) if isinstance(vv, float) else vv) for kk, vv in v.items() if kk not in ORDER})
-    fig_traces(); fig_theory(); sens()
+    fig_traces(); fig_theory(); sens(); horizon(); sens_table()

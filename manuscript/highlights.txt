@@ -1,0 +1,6 @@
+Highlights
+- Reviewer misses are invisible: correction counts cannot identify residual error.
+- A closed-form complacency spiral: accurate AI output erodes reviewer vigilance.
+- TRACE routes AI outputs to acceptance, review or deliberation via an audited price.
+- Revealed calibration probes measure and restore reviewer vigilance.
+- Long-run error guarantee; 14-58% less review time than blanket deliberation.

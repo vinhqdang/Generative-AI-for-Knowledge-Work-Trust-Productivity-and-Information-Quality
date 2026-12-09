@@ -1,0 +1,14 @@
+Dear Guest Editors, Professor Junic Kim and Dr. Jieun Shin,
+
+Please consider the enclosed manuscript, "Who checks the checker? Trust-regulated, audit-calibrated escalation for generative AI in knowledge work", for publication in the Data and Information Management special issue "Generative AI for Knowledge Work: Trust, Productivity, and Information Quality" (article type VSI: GenAI_KW).
+
+The manuscript addresses the tension at the centre of the special issue: organisations must balance the productivity gains of generative AI against the trust and information-quality risks of its errors. We show that the common human-in-the-loop safeguard has two blind spots. Errors that reviewers miss are invisible in the workflow, and reviewers become complacent when AI output is usually right. We prove that reviewer feedback alone cannot certify information quality, and we derive the equilibrium of this complacency dynamic. We then propose a new algorithm, TRACE, that allocates AI outputs among automatic acceptance, standard review and forced-deliberation review using an audited shadow price of error, and that uses revealed calibration probes to measure and restore reviewer vigilance. TRACE comes with a distribution-free long-run guarantee on the error rate of delivered work. Experiments with real outputs of two open-weight language models on 1,971 professional questions in management, economics, accounting and law show that it meets quality targets that conventional policies miss, while using 14-58% less human time than blanket deliberate review.
+
+The work fits the special-issue topics on information quality, trust calibration and over-reliance; productivity and human-AI collaboration; and human-AI interaction and behavioural dynamics. All code and data are openly available.
+
+The manuscript is original, has not been published previously, and is not under consideration elsewhere. The author declares no competing interests.
+
+Sincerely,
+Quang-Vinh Dang
+British University Vietnam, Hung Yen, Vietnam
+vinh.dq4@buv.edu.vn | ORCID 0000-0002-3877-8024

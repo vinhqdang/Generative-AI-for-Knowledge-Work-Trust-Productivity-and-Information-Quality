@@ -5,7 +5,7 @@ The experiments address four questions. \textbf{RQ1}: Does TRACE meet a residual
 \subsection{Real generative-AI outputs on professional knowledge tasks}
 To ground the evaluation in real model behaviour, we used two instruction-tuned open-weight language models of different capability, Qwen2.5-0.5B-Instruct and Qwen2.5-1.5B-Instruct \citep{qwen2024}. We asked both to answer 1,971 multiple-choice questions from the MMLU benchmark \citep{hendrycks2021} in nine knowledge-work domains: management, marketing, business ethics, public relations, microeconomics, macroeconomics, econometrics, professional accounting and professional law (a random sample of 400 of the 1,534 law questions). For each question the model was prompted zero-shot to answer with a single letter, and we recorded its next-token probability distribution over the four options. This gives, for every output, a real correctness label and real uncertainty signals: the top probability, the margin between the top two options, and the entropy. Together with the task category, these signals are the features $x_t$ available to the routing policies. Table~\ref{tab:data} reports accuracy and the discriminative power (AUROC) of the risk model per domain. The domains differ widely in difficulty, which creates natural shift.
 
-\begin{table}[t]
+\begin{table}[!htbp]
 \centering
 \caption{Knowledge-work items and AI performance. ``Calib.'' marks the familiar domains from which the calibration data were drawn. AUROC measures how well the risk model $\hat p$, fitted on calibration domains only, separates erroneous from correct outputs.}\label{tab:data}
 \small

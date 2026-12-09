@@ -14,11 +14,11 @@ The closest recent work relaxes the assumption that the expert is static. FALCON
 \subsection{Research gap}
 Table~\ref{tab:gap} positions TRACE against these streams. The gap is the combination of four properties that knowledge-work settings require together: (a) reviewer misses are unobservable; (b) reviewer vigilance depends on the allocation policy through trust; (c) the system has active instruments, namely probes and forced deliberation, to change that vigilance; and (d) managers need a verifiable guarantee on the quality of delivered work that does not rely on correct behavioural assumptions. Our design borrows the doubly-robust idea from off-policy evaluation \citep{dudik2011,horvitz1952}, the online threshold update from adaptive conformal inference \citep{gibbs2021}, and the practice of planting known targets from security screening and vigilance research \citep{wolfe2005}. To our knowledge, these elements have not previously been combined into an allocation algorithm for human--AI knowledge work, nor analysed together.
 
-\begin{table}[t]
+\begin{table}[!htbp]
 \centering
 \caption{Positioning of TRACE relative to related approaches. \checkmark: addressed; $\circ$: partially addressed; --: not addressed.}\label{tab:gap}
-\small
-\begin{tabular}{p{4.6cm}ccccc}
+\footnotesize
+\begin{tabular}{p{4.4cm}ccccc}
 \toprule
 Approach & \makecell{Human\\time cost} & \makecell{Unobserved\\misses} & \makecell{Policy-driven\\trust} & \makecell{Active trust\\calibration} & \makecell{Quality\\guarantee} \\
 \midrule

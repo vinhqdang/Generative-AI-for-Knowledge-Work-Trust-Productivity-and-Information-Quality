@@ -1,1 +1,92 @@
-TBD.
+\section{Results}\label{sec:results}
+
+\subsection{AI outputs and domain shift}
+Table~\ref{tab:data} confirms that the two models span a realistic range of capability. The 1.5B model answers 59.8\% of the questions correctly and the 0.5B model 45.0\%. Both are markedly weaker in the deployment-only domains: the 1.5B model drops from 66--83\% accuracy in the familiar domains to 41--47\% in econometrics, accounting and law. The risk model trained on familiar domains separates erroneous from correct outputs reasonably well (overall AUROC 0.765 for the 1.5B model and 0.692 for the 0.5B model), but its discrimination and calibration deteriorate in the unfamiliar domains, where the predicted error rate underestimates the realised rate by up to 17 percentage points (econometrics, 1.5B model). Any policy calibrated once before deployment therefore faces a substantial and unannounced shift.
+
+\subsection{RQ1: quality and productivity}
+Figure~\ref{fig:pareto} plots residual error against human time for every policy, model and target, and Table~\ref{tab:main} reports the tight and moderate targets in detail. Four findings stand out.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/pareto.pdf}
+\caption{Residual error rate against human time per item (means over 30 runs with 95\% confidence intervals). The dashed line marks the quality target $\alpha$. Points below the line meet the target. Further left means more productive.}\label{fig:pareto}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering
+\caption{Residual error, share of runs that miss the target by more than one percentage point (Viol., \%), and human time per item, including review, probe and audit time (means over 30 runs). $^\dagger$: mean residual error exceeds $\alpha+0.01$.}\label{tab:main}
+\small
+\begin{tabular}{lcccccc}
+\toprule
+& \multicolumn{3}{c}{Tight target} & \multicolumn{3}{c}{Moderate target}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Policy & Error & Viol. & Time & Error & Viol. & Time \\
+\csname @@input\endcsname tables/main.tex
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{First, the familiar human-in-the-loop rule fails on quality.} Review-all leaves 22.6\% (0.5B) and 19.0\% (1.5B) of delivered outputs wrong, despite costing one full review per item. This is far above every target except the loosest. Reviewers who see every output face a stream dominated by correct answers in the familiar domains. Their trust rises to 0.43 (0.5B) and 0.59 (1.5B), and their standard-review detection falls to 0.58 and 0.51, against 0.65--0.71 for reviewers working under TRACE. This is the review paradox of Proposition~\ref{prop:spiral}: the more capable 1.5B model produces the more complacent reviewers.
+
+\emph{Second, policies that assume an oracle or a static reviewer miss their targets by wide margins.} CRC-oracle, which treats reviewed outputs as correct, accepts 34--89\% of outputs and delivers residual error 1.4--2.4 times its target in every condition (for example 0.252 against $\alpha=0.12$ for the 1.5B model). CRC-static, which uses a correct pilot estimate of detection, is better but still misses every target by more than one point. Its pilot estimate becomes stale as soon as trust drifts and the stream moves into harder domains. Both conformal policies carry finite-sample guarantees, but those guarantees concern a world in which reviewers are perfect or static and the data are exchangeable, and in this setting neither assumption holds.
+
+\emph{Third, adaptation without ground truth is not enough.} Adaptive-plugin uses the same routing and price update as TRACE but drives the price with its own predictions. It cannot see the errors reviewers miss or the AI errors its risk model underestimates, and it misses the target by more than one point in 57--97\% of runs at the tight and moderate targets. Its mean error exceeds TRACE's in every condition ($p<0.001$, Wilcoxon signed-rank test, 30 paired runs).
+
+\emph{Fourth, TRACE meets the targets at a fraction of the cost of blanket deliberation.} TRACE's mean residual error lies within one percentage point of the target in seven of the eight model--target combinations, and at or below it in five. For example, 0.160 against 0.16 and 0.190 against 0.20 for the 0.5B model, and 0.125 against 0.12 and 0.149 against 0.15 for the 1.5B model. Deliberate-all is the only other policy that reliably meets the targets, but it costs 2.2 time units per item. TRACE saves 14--47\% of that time with the 0.5B model and 30--58\% with the 1.5B model (all $p<10^{-8}$). These savings include the cost of audits (0.15 time units per item) and probes. The savings grow with model capability and with the slack in the target, because TRACE accepts more outputs automatically: 12--32\% with the 0.5B model and 29--51\% with the 1.5B model. At the loosest 1.5B target ($\alpha=0.20$), TRACE is both cheaper than Review-all (0.92 against 1.00 time units) and better (0.181 against 0.190 residual error). Only at the loosest 0.5B target does Review-all happen to meet the target more cheaply than TRACE, and it gives no evidence that it does so.
+
+The only condition in which TRACE exceeds its target by more than one point on average is the 1.5B model at $\alpha=0.10$ (0.113). That target lies barely above the residual error of deliberate review of every item (0.096), so the price must climb high during each hard block. The overshoot is the transient term of Theorem~\ref{thm:guarantee}, and it disappears with longer streams (Section~\ref{sec:horizon}).
+
+\subsection{RQ2: behaviour over time}
+Figure~\ref{fig:traces} follows one stream of the 1.5B model at $\alpha=0.15$. When the stream enters a hard domain, residual error under Review-all, CRC-static and Adaptive-plugin rises sharply and stays high for the whole block. TRACE's audited price reacts within a few dozen items. It rises, which shifts outputs from acceptance to review and from standard to deliberate review, and falls again when the stream returns to easier domains. Reviewer trust under Review-all drifts upward through long runs of correct outputs and repeatedly reaches 0.8--0.9, with detection falling below 0.45. Under TRACE, trust stays between 0.1 and 0.5 because reviewers see a stream enriched with errors and receive revealed probes. TRACE's probe-based estimate $\hat d_\mathsf R$ tracks the level of the true detection rate with some lag and smooths out its short-term fluctuations. The probe rate rises when the unlabelled complacency signal fires and falls back to its floor otherwise.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/traces.pdf}
+\caption{One deployment stream (Qwen2.5-1.5B, $\alpha=0.15$). Top left: rolling residual error (window of 300 items). Top right: reviewer trust. Bottom left: true detection rate of standard review and TRACE's estimate. Bottom right: TRACE's shadow price and probe rate. Grey vertical lines mark domain changes.}\label{fig:traces}
+\end{figure}
+
+\subsection{Convergence of the guarantee}\label{sec:horizon}
+To test Theorem~\ref{thm:guarantee} directly, we varied the stream length from $T=900$ to $T=14{,}400$ by changing the block size, using the 1.5B model at $\alpha=0.12$ (20 runs each; Figure~\ref{fig:horizon}). TRACE's mean residual error falls from 0.138 to 0.122 and its standard deviation across runs from 0.031 to 0.008, in line with the vanishing transient and martingale terms of the bound. Adaptive-plugin stays at 0.153--0.160 regardless of stream length. Its bias is structural, because it never observes the errors it causes (Proposition~\ref{prop:nonid}).
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.55\textwidth]{figures/horizon.pdf}
+\caption{Residual error as a function of stream length (Qwen2.5-1.5B, $\alpha=0.12$; mean $\pm$ one standard deviation over 20 runs).}\label{fig:horizon}
+\end{figure}
+
+\subsection{RQ3: what each component contributes}
+The ablations in Table~\ref{tab:main} isolate the components. \emph{Forced deliberation is essential at demanding targets.} Without it (TRACE-noFriction), standard review alone cannot reach the tight targets: residual error is 0.196 against 0.16 (0.5B) and 0.157 against 0.12 (1.5B), because a complacent reviewer cannot be made vigilant by routing alone. \emph{Revealed probes make reviewers more effective.} Compared with TRACE-noProbe, full TRACE keeps reviewer trust lower (0.21--0.28 against 0.29--0.37) and detection higher (0.65--0.71 against 0.60--0.64) in every condition. This translates into time savings of 1--10\% at comparable quality in six of the eight conditions (for example 1.14 against 1.22 time units for the 1.5B model at $\alpha=0.15$, and 1.16 against 1.29 for the 0.5B model at $\alpha=0.25$). At the two tightest targets, where most outputs are deliberately reviewed anyway, the probes cost about 2\% more time than they save. \emph{The reveal, not the measurement, drives the gain.} Probes that only measure detection (TRACE-noFeedback) leave trust 0.04--0.10 higher and detection 0.03--0.06 lower than full TRACE, and they cost 2--7\% more time.
+
+\subsection{RQ4: sensitivity}
+Table~\ref{tab:sens} and Figure~\ref{fig:sens} vary the behavioural and cost parameters at the moderate targets. Strength of complacency is the most consequential parameter. As the trust gain per perceived-correct output $\kappa$ rises from 0.01 to 0.08, residual error under Review-all climbs from 0.164 to 0.321 (0.5B) and from 0.147 to 0.239 (1.5B), and CRC-static degrades similarly. TRACE holds residual error within one point of the target throughout and pays for stronger complacency with more time: from 1.15 to 1.65 (0.5B) and from 1.02 to 1.32 (1.5B) time units. With a static reviewer ($\kappa=0$), probes bring no benefit. Their net cost ranges from $-0.01$ to $+0.08$ time units per item. This is the price of insurance against a complacency that the organisation cannot rule out in advance. TRACE also adapts to less skilled reviewers, to cheaper or costlier deliberation, and to audit rates between 2\% and 10\%. A higher audit rate costs time but tightens the estimate: the run-to-run standard deviation of TRACE's residual error is 0.009--0.019 with $q=0.10$ and 0.021--0.027 with $q=0.02$.
+
+\begin{table}[!htbp]
+\centering
+\caption{Sensitivity analysis: residual error and human time per item (means over 20 runs) at $\alpha=0.20$ (Qwen2.5-0.5B) and $\alpha=0.15$ (Qwen2.5-1.5B). All other parameters as in the main experiment ($\kappa=0.02$). $^\dagger$: mean error exceeds $\alpha+0.01$.}\label{tab:sens}
+\footnotesize
+\begin{tabular}{p{3.9cm}lcccc}
+\toprule
+& & \multicolumn{2}{c}{Qwen2.5-0.5B ($\alpha=0.20$)} & \multicolumn{2}{c}{Qwen2.5-1.5B ($\alpha=0.15$)}\\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+Scenario & Policy & Error & Time & Error & Time\\
+\midrule
+\csname @@input\endcsname tables/sens.tex
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.49\textwidth]{figures/sens_kappa_0.5B.pdf}\hfill
+\includegraphics[width=0.49\textwidth]{figures/sens_kappa_1.5B.pdf}
+\caption{Effect of the strength of complacency $\kappa$ on residual error (left of each pair) and human time (right of each pair) for Qwen2.5-0.5B at $\alpha=0.20$ (left) and Qwen2.5-1.5B at $\alpha=0.15$ (right). The dashed line marks the target.}\label{fig:sens}
+\end{figure}
+
+\subsection{Validating the behavioural theory}
+Figure~\ref{fig:theory} compares the mean-field equilibrium of Proposition~\ref{prop:spiral} with long simulations of the trust process. The closed-form predictions match the simulations closely. They show that equilibrium trust falls almost linearly from 0.92 to 0.30 as the error rate of the reviewed stream rises from 2\% to 60\%, and that a probe rate of 5\% lowers equilibrium trust by about 0.35 for a highly accurate stream. Detection improves correspondingly, from 0.41 to 0.55 in the most accurate stream. The theory therefore explains why selective escalation and probing raise reviewer effectiveness in the main experiments.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/theory.pdf}
+\caption{Equilibrium trust and detection as functions of the error rate of reviewed outputs $p$ and the probe rate $\rho$. Lines: mean-field equilibrium of Proposition~\ref{prop:spiral}. Circles: long-run averages of simulated trust trajectories.}\label{fig:theory}
+\end{figure}

@@ -320,12 +320,12 @@ def make_stream(pool, seed, block=400):
     return pd.concat(parts, ignore_index=True)
 
 
-def run_episode(policy, df, seed, hp=HumanParams(), costs=Costs(), alpha=0.05):
+def run_episode(policy, df, seed, hp=HumanParams(), costs=Costs(), alpha=0.05, block=400):
     rng = np.random.default_rng(seed)
     calib, pool = split(df, seed)
     base = fit_model(calib[FEATS].values, calib.wrong.values)
     calib = calib.assign(phat=base.predict_proba(calib[FEATS].values)[:, 1])
-    stream = make_stream(pool, seed)
+    stream = make_stream(pool, seed, block)
     probes = calib[calib.wrong == 1]   # bank of known-erroneous outputs
     human = HumanReviewer(hp, np.random.default_rng(seed + 7))
     policy.start(calib, costs, alpha, np.random.default_rng(seed + 11))
