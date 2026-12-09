@@ -35,6 +35,15 @@ def job_h(args):
     return o
 
 
+def job_m(args):
+    model, alpha, seed, pidx, hpkw, cfgkw, ckw, tag, mixed = args
+    df = load(model)
+    pol = policies(alpha, TraceCfg(alpha=alpha))[pidx]()
+    o, _ = run_episode(pol, df, seed, alpha=alpha, mixed=mixed)
+    o.update(model=model, alpha=alpha, tag=tag)
+    return o
+
+
 def run(jobs, out):
     with Pool(int(os.environ.get("NPROC", 4))) as p:
         res = p.map(job, jobs, chunksize=4)
@@ -46,17 +55,17 @@ if __name__ == "__main__":
     models = [m for m in DATA if os.path.exists(os.path.join(ROOT, DATA[m]))]
     if what == "main":
         for m in sys.argv[2:] or models:
-            jobs = [(m, a, s, i, {}, {}, {}, "main") for a in ALPHAS[m] for s in SEEDS for i in range(10)]
+            jobs = [(m, a, s, i, {}, {}, {}, "main") for a in ALPHAS[m] for s in SEEDS for i in range(12)]
             run(jobs, f"results/main_{m}.csv")
     elif what == "sens":
         m = sys.argv[2]; a = float(sys.argv[3])
-        P = [3, 4, 6, 9]          # CRC-oracle, CRC-static, TRACE-noProbe, TRACE
+        P = [3, 4, 6, 11]         # CRC-oracle, CRC-static, TRACE-noProbe, TRACE
         P_all = [1, 2] + P
         jobs = []
         for k in [0.0, 0.01, 0.02, 0.04, 0.08]:
             jobs += [(m, a, s, i, {"kappa": k, "trust_dynamic": k > 0}, {}, {}, f"kappa={k}") for s in range(20) for i in P_all]
         for q in [0.02, 0.05, 0.10]:
-            jobs += [(m, a, s, i, {}, {"q": q}, {}, f"q={q}") for s in range(20) for i in [6, 9]]
+            jobs += [(m, a, s, i, {}, {"q": q}, {}, f"q={q}") for s in range(20) for i in [6, 11]]
         for cf in [1.5, 3.0]:
             jobs += [(m, a, s, i, {}, {}, {"F": cf}, f"cF={cf}") for s in range(20) for i in P_all]
         for dm in [0.80]:
@@ -65,15 +74,22 @@ if __name__ == "__main__":
     elif what == "horizon":
         m = sys.argv[2]; a = float(sys.argv[3])
         jobs = [(m, a, s, i, {}, {}, {}, f"block={b}", b) for b in [100, 200, 400, 800, 1600]
-                for s in range(20) for i in [5, 9]]
+                for s in range(20) for i in [5, 11]]
         with Pool(int(os.environ.get("NPROC", 4))) as p:
             res = p.map(job_h, jobs, chunksize=2)
         pd.DataFrame(res).to_csv(os.path.join(ROOT, f"results/horizon_{m}.csv"), index=False)
+    elif what == "mixed":
+        for m in sys.argv[2:] or models:
+            jobs = [(m, a, s, i, {}, {}, {}, "mixed", True) for a in ALPHAS[m][1:3] for s in SEEDS
+                    for i in [1, 2, 4, 5, 11, 10]]
+            with Pool(int(os.environ.get("NPROC", 4))) as p:
+                res = p.map(job_m, jobs, chunksize=2)
+            pd.DataFrame(res).to_csv(os.path.join(ROOT, f"results/mixed_{m}.csv"), index=False)
     elif what == "traces":
         out = {}
         for m in models:
             df = load(m); a = ALPHAS[m][2]
-            for i in [1, 4, 5, 9]:
+            for i in [1, 4, 5, 11]:
                 pol = policies(a)[i]()
                 o, tr = run_episode(pol, df, 3, alpha=a)
                 out[(m, pol.name)] = (o, tr)

@@ -2,7 +2,7 @@
 
 \input{fig_framework.tex}
 
-TRACE keeps four quantities up to date: a risk model $\hat p(x)$ for the probability that an AI output is erroneous; Beta posteriors for the reviewer's current detection rates $\hat d_\mathsf R,\hat d_\mathsf F$ and false-override rate $\hat f$; a shadow price of error $\lambda_t\ge0$; and a probe rate $\rho_t$.
+TRACE keeps five quantities up to date: a risk model $\hat p(x)$ for the probability that an AI output is erroneous; estimates of the reviewer's current detection rates $\hat d_\mathsf R,\hat d_\mathsf F$ and false-override rate $\hat f$; a model of how standard-review vigilance decays after a revealed probe; a shadow price of error $\lambda_t\ge0$; and a probe rate $\rho_t$. Detection in deliberate review and false overrides are tracked with Beta posteriors that forget towards the prior, $a\leftarrow\beta a+H+(1-\beta)a_0$, $b\leftarrow\beta b+(1-H)+(1-\beta)b_0$, updated from audited reviewed items.
 
 \paragraph{Lagrangian routing} For item $t$ with signal $x_t$, TRACE computes the predicted residual risk of each action,
 \begin{equation}\label{eq:risk}
@@ -22,21 +22,43 @@ The first term is the model's prediction, which carries the information in $\hat
 \end{equation}
 The price rises when estimated residual error exceeds the target and falls when quality is better than needed, which releases human time. The update has the same form as adaptive conformal inference \citep{gibbs2021}, but it acts on a price that trades time against error, and its feedback signal is an unbiased audit-based estimate rather than an observed miscoverage.
 
-\paragraph{Calibration probes and the complacency detector} Before each item, with probability $\rho_t$, TRACE inserts a probe, an output known to be erroneous (for example, from a bank of previously audited errors), into the review queue of the currently dominant review mode. A probe measures detection directly. Catches and misses update the corresponding Beta posterior with forgetting towards the prior, $a\leftarrow\beta a+H+(1-\beta)a_0$ and $b\leftarrow\beta b+(1-H)+(1-\beta)b_0$, so the estimate tracks drifting vigilance. Audited reviewed items with an erroneous AI output update the same posteriors. After the reviewer's decision the probe is revealed, and this feedback recalibrates trust (Proposition~\ref{prop:spiral}). The probe rate rises when either of two signals indicates a need. The first is posterior uncertainty about $d_\mathsf R$. The second is an \emph{unlabelled complacency signal} $g_t$, the reviewer's realised flag count over a recent window divided by the count the model predicts, $\sum(\hat p\hat d+(1-\hat p)\hat f)$. A value of $g_t$ well below one indicates that the reviewer is flagging less than expected. We set $\rho_t=\rho_{\min}+(\rho_{\max}-\rho_{\min})\max\{u_t,\ \min(1,(1-g_t)^+/0.4)\}$, where $u_t=\min\{1,(\mathrm{sd}_t-0.08)^+/0.10\}$ rescales the posterior standard deviation $\mathrm{sd}_t$ of $d_\mathsf R$, so that probing intensifies only when vigilance is genuinely uncertain. Until 30 reviewed items have accumulated, the complacency signal is not yet informative and $\rho_t=\rho_{\max}$. The window for $g_t$ covers the last 150 reviewed items. The dominant review mode is the one with the larger exponentially weighted share of recent review decisions. Algorithm~\ref{alg:trace} summarises TRACE.
+\paragraph{Calibration probes} Before each item TRACE may insert a \emph{probe}, an output known to be erroneous (for example, drawn from a bank of previously audited errors), into the standard-review queue. A probe does two things. It \emph{measures} detection, because whether the reviewer catches it is observed. It also \emph{intervenes}: after the reviewer's decision the probe is revealed, and this feedback recalibrates trust (Proposition~\ref{prop:spiral}). The two roles together raise a design question that earlier work on trust calibration leaves open: how often should an organisation test its reviewers? TRACE answers it with a renewal argument.
+
+\subsection{Renewal-optimal, price-coupled probing}\label{sec:renewal}
+A revealed probe resets the reviewer's trust downward, after which trust drifts back up as the reviewer sees mostly correct outputs (Proposition~\ref{prop:spiral}). Detection therefore decays with the number $k$ of standard reviews since the last revealed probe. TRACE models this decay as
+\begin{equation}\label{eq:decay}
+d_\mathsf R(k)=a-b\,\varphi(k),\qquad \varphi(k)=1-e^{-k/L},\quad a\in(0,1],\ 0\le b<a,
+\end{equation}
+where $a$ is the detection rate immediately after a reveal, $b$ is the vigilance that is lost as trust recovers, and $L$ is the decay scale. Each probe outcome and each audited standard review of an erroneous output provides a Bernoulli observation of $d_\mathsf R(k)$ at a known $k$. Because probes arrive at random times, $k$ varies, and $(a,b)$ can be estimated online by discounted least squares. The fitted curve also replaces the Beta estimate in the routing risk \eqref{eq:risk}: $\hat d_\mathsf R=\hat a-\hat b\varphi(k_t)$, so that TRACE trusts standard review less as time since the last reveal grows.
+
+Suppose probes are spaced $K$ standard reviews apart, each costing $c_\mathsf R$, and let $\bar p_\mathsf R$ denote the mean predicted error rate of the outputs sent to standard review. Each review at distance $k$ contributes expected residual error $\bar p_\mathsf R(1-d_\mathsf R(k))$, valued at the current shadow price $\lambda$. By the renewal--reward theorem, the long-run cost per standard review is
+\begin{equation}\label{eq:renewal}
+C(K)=\frac{c_\mathsf R+\lambda\bar p_\mathsf R\sum_{k=1}^{K}\big(1-d_\mathsf R(k)\big)}{K}.
+\end{equation}
+\begin{proposition}[Renewal-optimal probe interval]\label{prop:renewal}
+Under \eqref{eq:decay}, $C(K)$ is unimodal in $K$, and its minimiser is
+\[K^\ast=\min\Big\{K\ge1:\ \lambda\,\bar p_\mathsf R\,b\sum_{k=1}^{K}\big(\varphi(K+1)-\varphi(k)\big)>c_\mathsf R\Big\}\]
+(or $K^\ast=\infty$ if no such $K$ exists). $K^\ast$ is non-increasing in $\lambda$, $\bar p_\mathsf R$ and $b$, and non-decreasing in $c_\mathsf R$. Hence the optimal probe rate $1/K^\ast$ rises when quality is more valuable (a higher shadow price), when the reviewed outputs are riskier, and when vigilance decays more strongly. With no decay ($b=0$), probing has no value beyond measurement.
+\end{proposition}
+\begin{proof}
+Write $f(k)=\lambda\bar p_\mathsf R(1-a+b\varphi(k))$ and $S(K)=\sum_{k\le K}f(k)$, so $C(K)=(c_\mathsf R+S(K))/K$. Then $C(K+1)\le C(K)$ if and only if $Kf(K+1)\le c_\mathsf R+S(K)$, that is $H(K)\le c_\mathsf R$ with $H(K)=\sum_{k\le K}(f(K+1)-f(k))=\lambda\bar p_\mathsf Rb\sum_{k\le K}(\varphi(K+1)-\varphi(k))$. Since $\varphi$ is increasing, $H(K+1)-H(K)=(K+1)\lambda\bar p_\mathsf Rb(\varphi(K+2)-\varphi(K+1))\ge0$. So $H$ is non-decreasing, $C$ decreases while $H(K)\le c_\mathsf R$ and increases afterwards, and $C$ is unimodal with the stated minimiser. $H$ is increasing in $\lambda$, $\bar p_\mathsf R$ and $b$, which makes the threshold crossing occur earlier, and a larger $c_\mathsf R$ makes it occur later.
+\end{proof}
+TRACE plugs the current estimates $(\hat a,\hat b)$, the running mean $\bar p_\mathsf R$, the current price $\lambda_t$ and the share $s_\mathsf R$ of items sent to standard review into Proposition~\ref{prop:renewal}, and inserts a probe before each item with probability $\rho_t=\mathrm{clip}(s_\mathsf R/K^\ast_t,\rho_{\min},\rho_{\max})$. Random (geometric) spacing keeps $k$ varied, which identifies the decay curve. Until enough observations have accumulated, TRACE probes at an exploratory rate $(\rho_{\min}+\rho_{\max})/2$. The rule couples the behavioural intervention to the economic signal: when audits reveal that quality is slipping, the price rises and TRACE both escalates more outputs \emph{and} tests reviewers more often. Note that probing affects only efficiency. The validity of the quality guarantee below rests on the audits alone.
 
 \begin{algorithm}[t]
 \caption{TRACE: Trust-Regulated, Audit-Calibrated Escalation}\label{alg:trace}
 \small
-\KwIn{target $\alpha$; costs $c_\mathsf R,c_\mathsf F,c_{\mathrm{aud}}$; audit rate $q$; step $\eta$; probe bounds $\rho_{\min},\rho_{\max}$; forgetting $\beta$; calibration set $\mathcal D_0$}
-Fit $\hat p$ on $\mathcal D_0$; initialise Beta priors for $d_\mathsf R,d_\mathsf F,f$; set $\lambda_1$ to the smallest $\lambda$ with plug-in calibration risk $\le\omega\alpha$, $\omega\in(0,1]$\;
+\KwIn{target $\alpha$; costs $c_\mathsf R,c_\mathsf F,c_{\mathrm{aud}}$; audit rate $q$; step sizes $\eta$ (and $\eta_g$ for TRACE-G); probe bounds $\rho_{\min},\rho_{\max}$; decay scale $L$; calibration set $\mathcal D_0$}
+Fit $\hat p$ on $\mathcal D_0$; initialise priors for $d_\mathsf R,d_\mathsf F,f$; set $\lambda_1$ to the smallest $\lambda$ with plug-in calibration risk $\le\omega\alpha$, $\omega\in(0,1]$; $k\leftarrow0$\;
 \For{$t=1,2,\dots$}{
-  Update $\rho_t$ from posterior uncertainty and the complacency signal $g_t$\;
-  \With{probability $\rho_t$}{insert a known-erroneous probe into the dominant review mode $m$; observe catch $H$; update Beta$(d_m)$ with forgetting $\beta$; reveal the probe to the reviewer\;}
-  Observe $x_t$; compute $\hat p_t=\hat p(x_t)$ and $\hat r_a$ for $a\in\{\mathsf A,\mathsf R,\mathsf F\}$ by \eqref{eq:risk}\;
-  $a_t\leftarrow\arg\min_a c_a+\lambda_t\hat r_a$; execute; observe reviewer flag $G_t$ if $a_t\neq\mathsf A$\;
-  Draw $Z_t\sim\mathrm{Bernoulli}(q)$ (blinded); \lIf{$Z_t=1$}{observe $Y_t,E_t$; update $\hat d_{a_t}$ or $\hat f$; store $(x_t,Y_t)$}
-  $\hat e_t\leftarrow\hat r_{a_t}+Z_t(E_t-\hat r_{a_t})/q$;\quad $\lambda_{t+1}\leftarrow\max\{0,\lambda_t+\eta(\hat e_t-\alpha)\}$\;
-  Every $K$ items refit $\hat p$ on $\mathcal D_0\cup\{\text{audited items}\}$\;
+  Compute $K_t^\ast$ from $(\hat a,\hat b,\bar p_\mathsf R,\lambda_t)$ by Proposition~\ref{prop:renewal}; $\rho_t\leftarrow\mathrm{clip}(s_\mathsf R/K_t^\ast,\rho_{\min},\rho_{\max})$\;
+  Draw $U_t\sim\mathrm{Uniform}(0,1)$\;
+  \If{$U_t<\rho_t$}{insert a known-erroneous probe into standard review; observe catch $H$; record $(\varphi(k),H)$; reveal the probe; $k\leftarrow0$; refit $(\hat a,\hat b)$\;}
+  Observe $x_t$ (and its group $g_t$); compute $\hat p_t$ and $\hat r_a$ by \eqref{eq:risk} with $\hat d_\mathsf R=\hat a-\hat b\varphi(k)$\;
+  $\Lambda_t\leftarrow\lambda_t$ (TRACE) or $\max\{\lambda_t,\lambda^{g_t}_t\}$ (TRACE-G); $a_t\leftarrow\arg\min_a c_a+\Lambda_t\hat r_a$; execute; \lIf{$a_t=\mathsf R$}{$k\leftarrow k+1$}
+  Draw $Z_t\sim\mathrm{Bernoulli}(q)$ (blinded); \lIf{$Z_t=1$}{observe $Y_t,E_t$; update $\hat d$, $\hat f$; store $(x_t,Y_t)$}
+  $\hat e_t\leftarrow\hat r_{a_t}+Z_t(E_t-\hat r_{a_t})/q$; $\lambda_{t+1}\leftarrow\max\{0,\lambda_t+\eta(\hat e_t-\alpha)\}$; for TRACE-G also $\lambda^{g_t}_{t+1}\leftarrow\max\{0,\lambda^{g_t}_t+\eta_g(\hat e_t-\alpha)\}$\;
+  Periodically refit $\hat p$ on $\mathcal D_0\cup\{\text{audited items}\}$\;
 }
 \end{algorithm}
 
@@ -65,4 +87,15 @@ Suppose there exist $\Lambda_0$ and $\varepsilon>0$ such that, whenever $\lambda
 
 If the target is infeasible, so that even deliberate review of every item cannot reach $\alpha$, the price grows without bound. This is itself a useful managerial signal that the AI, the reviewers or the target must change.
 
-\paragraph{Computational cost} Each step costs $O(k)$ to score $\hat p$ and $O(1)$ to update the posteriors and the price. Periodic refits of a logistic risk model are negligible, so TRACE can run in real time inside any workflow tool.
+\subsection{Multi-resolution prices: quality guarantees for every group}\label{sec:groups}
+A single price controls the \emph{average} error over the whole stream. Organisations often need more: a legal team and a marketing team that share one GenAI service each expect their own deliverables to meet the standard, and averaging high error in one with low error in another is not acceptable. This is a group-conditional requirement, analogous to multivalid coverage in conformal prediction \citep{bastani2022}. TRACE-G meets it with one additional price $\lambda^g$ per group $g$ (task category, client or department), initialised at the global price when the group first appears, and routes with $\Lambda_t=\max\{\lambda_t,\lambda^{g_t}_t\}$. Each group price is updated only on its own items with the same doubly-robust estimate.
+
+\begin{theorem}[Simultaneous group guarantees]\label{thm:groups}
+Under (A1)--(A2), let $\mathcal T_g$ be the set of items of group $g$, with $T_g=|\mathcal T_g|$, and let group membership be determined by $x_t$. For every group $g$ and every $T$, deterministically $\frac1{T_g}\sum_{t\in\mathcal T_g}\hat e_t\le\alpha+\frac{\lambda^g_{\mathrm{end}}-\lambda^g_{\mathrm{init}}}{\eta_gT_g}$, while the overall bound of Theorem~\ref{thm:guarantee} continues to hold. With probability at least $1-\delta$, simultaneously for all $G$ groups, $\frac1{T_g}\sum_{t\in\mathcal T_g}E_t\le\alpha+\frac{\lambda^g_{\mathrm{end}}-\lambda^g_{\mathrm{init}}}{\eta_gT_g}+\frac1{q_{\min}}\sqrt{\frac{2\ln(G/\delta)}{T_g}}$. These guarantees hold for any rule that combines the prices, not only for the maximum.
+\end{theorem}
+\begin{proof}
+The telescoping argument of Theorem~\ref{thm:guarantee}(a) applies to each price separately, because $\lambda^g$ changes only on items of group $g$ and only through $\hat e_t$. The combination rule affects which action is chosen, and hence $E_t$ and $\hat r_{a_t}$, but not the identity. Since membership is $\mathcal H_{t-1}\vee\sigma(x_t)$-measurable, the restriction of $\{M_t\}$ to $\mathcal T_g$ is again a martingale difference sequence with increments bounded by $1/q_{\min}$. Azuma--Hoeffding with $\delta/G$ and a union bound complete the proof.
+\end{proof}
+The maximum rule is the natural choice. It never routes an item less conservatively than either the stream-level or the group-level evidence demands, so a group whose quality slips is escalated quickly without raising the price for everyone else. The cost is extra review effort, which the experiments quantify.
+
+\paragraph{Computational cost} Each step costs $O(k)$ to score $\hat p$, $O(K_{\max})$ to evaluate the renewal rule, and $O(1)$ to update the estimates and the prices. Periodic refits of a logistic risk model are negligible, so TRACE can run in real time inside any workflow tool.

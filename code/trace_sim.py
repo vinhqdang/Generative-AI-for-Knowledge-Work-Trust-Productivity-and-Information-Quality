@@ -309,7 +309,7 @@ def split(df, seed, calib_frac=0.3):
     return calib, pool
 
 
-def make_stream(pool, seed, block=400):
+def make_stream(pool, seed, block=400, mixed=False):
     rng = np.random.default_rng(seed + 1000)
     subjects = list(pool.subject.unique())
     rng.shuffle(subjects)
@@ -317,15 +317,18 @@ def make_stream(pool, seed, block=400):
     for s in subjects:
         sub = pool[pool.subject == s]
         parts.append(sub.sample(block, replace=True, random_state=int(rng.integers(1e9))))
-    return pd.concat(parts, ignore_index=True)
+    out = pd.concat(parts, ignore_index=True)
+    if mixed:   # requests from all domains arrive interleaved
+        out = out.sample(frac=1.0, random_state=seed + 2000).reset_index(drop=True)
+    return out
 
 
-def run_episode(policy, df, seed, hp=HumanParams(), costs=Costs(), alpha=0.05, block=400):
+def run_episode(policy, df, seed, hp=HumanParams(), costs=Costs(), alpha=0.05, block=400, mixed=False):
     rng = np.random.default_rng(seed)
     calib, pool = split(df, seed)
     base = fit_model(calib[FEATS].values, calib.wrong.values)
     calib = calib.assign(phat=base.predict_proba(calib[FEATS].values)[:, 1])
-    stream = make_stream(pool, seed, block)
+    stream = make_stream(pool, seed, block, mixed)
     probes = calib[calib.wrong == 1]   # bank of known-erroneous outputs
     human = HumanReviewer(hp, np.random.default_rng(seed + 7))
     policy.start(calib, costs, alpha, np.random.default_rng(seed + 11))
@@ -375,7 +378,9 @@ def run_episode(policy, df, seed, hp=HumanParams(), costs=Costs(), alpha=0.05, b
                ai_err=stream.wrong.mean(),
                share_A=np.mean(act == "A"), share_R=np.mean(act == "R"),
                share_F=np.mean(act == "F"), probes=n_probe / T, audits=n_audit / T,
-               final_trust=tau_tr[-1], mean_det=det_tr.mean())
+               final_trust=tau_tr[-1], mean_det=det_tr.mean(),
+               worst_group=max(E[stream.subject.values == s].mean() for s in np.unique(stream.subject.values)),
+               **{f"err_{s}": E[stream.subject.values == s].mean() for s in np.unique(stream.subject.values)})
     traces = dict(E=E, tau=tau_tr, det=det_tr, act=act,
                   subj=stream.subject.values)
     if isinstance(policy, Trace):
@@ -393,8 +398,136 @@ def policies(alpha=0.05, cfg=None):
         lambda: CRCThreshold(1.0, 0.0, "CRC-oracle"),
         lambda: CRCThreshold(0.60, 0.02, "CRC-static"),
         lambda: Trace(replace(cfg, use_dr=False, use_probes=False), "Adaptive-plugin"),
-        lambda: Trace(replace(cfg, use_probes=False), "TRACE-noProbe"),
-        lambda: Trace(replace(cfg, probe_feedback=False), "TRACE-noFeedback"),
-        lambda: Trace(replace(cfg, use_friction=False), "TRACE-noFriction"),
-        lambda: Trace(cfg, "TRACE"),
+        lambda: Trace2(Trace2Cfg(**{**cfg.__dict__, "use_probes": False}), "TRACE-noProbe"),
+        lambda: Trace2(Trace2Cfg(**{**cfg.__dict__, "probe_feedback": False}), "TRACE-noFeedback"),
+        lambda: Trace2(Trace2Cfg(**{**cfg.__dict__, "use_friction": False}), "TRACE-noFriction"),
+        lambda: Trace(cfg, "TRACE-heurProbe"),
+        lambda: Trace2(Trace2Cfg(**{**cfg.__dict__, "group_prices": True}), "TRACE-G"),
+        lambda: Trace2(Trace2Cfg(**cfg.__dict__), "TRACE"),
     ]
+
+
+# --------------------------------------------------------------------------
+# TRACE v2: renewal-optimal probing and multi-resolution (group) prices
+# --------------------------------------------------------------------------
+CAT_IDX = slice(4, 4 + len(SUBJECTS))
+
+
+@dataclass
+class Trace2Cfg(TraceCfg):
+    renewal: bool = True          # renewal-optimal, price-coupled probe rate
+    L: float = 60.0               # decay scale of vigilance after a revealed probe (in reviewed items)
+    fit_discount: float = 0.995   # forgetting for the vigilance-decay regression
+    min_obs: int = 15
+    K_max: int = 1000
+    group_prices: bool = False    # multi-resolution prices: max(global, group)
+    eta_g: float = 2.0
+
+
+class Trace2(Trace):
+    """TRACE with renewal-optimal probing and multi-resolution prices."""
+
+    dfit = None
+
+    def start(self, calib, costs, alpha, rng):
+        self.dfit = None
+        super().start(calib, costs, alpha, rng)
+        self.k = 0                       # standard reviews since the last revealed probe
+        self.obs = []                    # (phi(k), hit) observations of standard-review detection
+        self.mu = np.full(len(SUBJECTS), np.nan)  # group prices (initialised lazily from the global price)
+        self.lam0 = self.lam
+        self.sR = 0.5                    # recent share of items sent to standard review
+        self.pR = 0.3                    # recent mean p_hat of items sent to standard review
+        self.Kstar = None
+        self.dfit = None
+
+    # vigilance-decay model d(k) = a - b * (1 - exp(-k/L)) -----------------
+    def phi(self, k):
+        return 1.0 - np.exp(-k / self.cfg.L)
+
+    def fit_decay(self):
+        c = self.cfg
+        if len(self.obs) < c.min_obs:
+            self.dfit = None; return
+        o = np.array(self.obs[-600:])
+        w = c.fit_discount ** np.arange(len(o))[::-1]
+        X = np.column_stack([np.ones(len(o)), -o[:, 0]])
+        W = np.sqrt(w)[:, None]
+        coef, *_ = np.linalg.lstsq(X * W, o[:, 1] * W[:, 0], rcond=None)
+        a = float(np.clip(coef[0], 0.2, 1.0))
+        b = float(np.clip(coef[1], 0.0, a - 0.05))
+        self.dfit = (a, b)
+
+    def dR(self):
+        if self.cfg.renewal and self.dfit is not None:
+            a, b = self.dfit
+            return a - b * self.phi(self.k)
+        return super().dR()
+
+    def optimal_interval(self, lam):
+        """Renewal-reward optimum: K* = argmin_K [c_probe + lam * pR * sum_k b*phi(k)] / K."""
+        a, b = self.dfit
+        K = np.arange(1, self.cfg.K_max + 1)
+        cum = np.cumsum(b * self.phi(K))
+        avg = (self.costs.R + lam * self.pR * cum) / K
+        return int(K[np.argmin(avg)])
+
+    def probe_now(self):
+        c = self.cfg
+        if not c.use_probes:
+            return None
+        if not c.renewal:
+            return super().probe_now()
+        if self.dfit is None:
+            self.rho = 0.5 * (c.rho_min + c.rho_max)      # exploration until the decay is identified
+        else:
+            self.Kstar = self.optimal_interval(self.cur_lam())
+            self.rho = float(np.clip(self.sR / self.Kstar, c.rho_min, c.rho_max))
+        return "R" if self.rng.random() < self.rho else None
+
+    def probe_result(self, mode, hit):
+        super().probe_result(mode, hit)
+        if mode == "R":
+            self.obs.append((self.phi(self.k), hit))
+            self.k = 0
+            self.fit_decay()
+
+    # prices -------------------------------------------------------------
+    def group(self, x):
+        return int(np.argmax(x[CAT_IDX]))
+
+    def cur_lam(self):
+        if self.cfg.group_prices and hasattr(self, "g"):
+            if np.isnan(self.mu[self.g]):
+                self.mu[self.g] = self.lam
+            return max(self.lam, self.mu[self.g])
+        return self.lam
+
+    def act(self, x, p):
+        self.g = self.group(x)
+        lam = self.cur_lam()
+        a, r = self._choose(p, lam)
+        self.cur = (a, r, p)
+        self.sR = 0.98 * self.sR + 0.02 * (a == "R")
+        if a == "R":
+            self.pR = 0.98 * self.pR + 0.02 * p
+        if a in "RF":
+            self.lastmodeF = 0.9 * self.lastmodeF + 0.1 * (a == "F")
+        return a
+
+    def observe(self, x, flagged, audited, final_wrong, ai_wrong):
+        c = self.cfg
+        a, r, p = self.cur
+        if a == "R":
+            if audited and ai_wrong:
+                self.obs.append((self.phi(self.k), int(not final_wrong)))
+            self.k += 1
+        lam_before = self.lam
+        super().observe(x, flagged, audited, final_wrong, ai_wrong)
+        if c.group_prices:
+            e_hat = r + (audited / c.q) * (final_wrong - r) if c.use_dr else r
+            # global price (self.lam) is updated by the parent class; group price here
+            self.mu[self.g] = max(0.0, self.mu[self.g] + c.eta_g * (e_hat - self.alpha))
+            self.lam_hist[-1] = max(self.lam, self.mu[self.g])
+        if self.t % 50 == 0:
+            self.fit_decay()

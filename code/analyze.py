@@ -17,14 +17,16 @@ plt.rcParams.update({"font.size": 9, "axes.spines.top": False, "axes.spines.righ
                      "font.family": "serif"})
 MODELS = {"Qwen2.5-0.5B": "data/llm_qwen05b.csv", "Qwen2.5-1.5B": "data/llm_qwen15b.csv"}
 ORDER = ["AI-only", "Review-all", "Deliberate-all", "CRC-oracle", "CRC-static",
-         "Adaptive-plugin", "TRACE-noProbe", "TRACE-noFeedback", "TRACE-noFriction", "TRACE"]
+         "Adaptive-plugin", "TRACE-noProbe", "TRACE-noFeedback", "TRACE-noFriction",
+         "TRACE-heurProbe", "TRACE-G", "TRACE"]
 COL = {"AI-only": "#9e9e9e", "Review-all": "#e08214", "Deliberate-all": "#b35806",
        "CRC-oracle": "#8073ac", "CRC-static": "#542788", "Adaptive-plugin": "#80cdc1",
        "TRACE-noProbe": "#35978f", "TRACE-noFeedback": "#01665e", "TRACE-noFriction": "#c7eae5",
+       "TRACE-heurProbe": "#fdae61", "TRACE-G": "#4575b4",
        "TRACE": "#d73027"}
 MARK = {"AI-only": "x", "Review-all": "s", "Deliberate-all": "D", "CRC-oracle": "^",
         "CRC-static": "v", "Adaptive-plugin": "P", "TRACE-noProbe": "<", "TRACE-noFeedback": ">",
-        "TRACE-noFriction": "h", "TRACE": "o"}
+        "TRACE-noFriction": "h", "TRACE-heurProbe": "p", "TRACE-G": "s", "TRACE": "o"}
 summary = {}
 
 
@@ -93,7 +95,7 @@ def write_main_table(res):
                 viol = (g.err > a + 0.01).mean() * 100
                 ok = "" if err <= a + 0.01 else "$^\\dagger$"
                 cells += [f"{err:.3f}{ok}", f"{viol:.0f}", f"{t:.2f}"]
-            name = f"\\textbf{{{pol}}}" if pol == "TRACE" else pol
+            name = f"\\textbf{{{pol}}}" if pol in ("TRACE", "TRACE-G") else pol
             lines.append(f"{name} & " + " & ".join(cells) + " \\\\")
     open(os.path.join(TAB, "main.tex"), "w").write("\n".join(lines))
 
@@ -113,6 +115,10 @@ def stats(res):
             d["p_time_vs_deliberate"] = float(wilcoxon(piv_t["TRACE"], piv_t["Deliberate-all"]).pvalue)
             d["p_err_vs_crc"] = float(wilcoxon(piv_e["TRACE"], piv_e["CRC-oracle"]).pvalue)
             d["p_err_vs_plugin"] = float(wilcoxon(piv_e["TRACE"], piv_e["Adaptive-plugin"]).pvalue)
+            d["saving_vs_noprobe"] = float(1 - piv_t["TRACE"].mean() / piv_t["TRACE-noProbe"].mean())
+            d["saving_vs_heur"] = float(1 - piv_t["TRACE"].mean() / piv_t["TRACE-heurProbe"].mean())
+            d["p_time_vs_noprobe"] = float(wilcoxon(piv_t["TRACE"], piv_t["TRACE-noProbe"]).pvalue)
+            d["p_time_vs_heur"] = float(wilcoxon(piv_t["TRACE"], piv_t["TRACE-heurProbe"]).pvalue)
             d["saving_vs_deliberate"] = float(1 - piv_t["TRACE"].mean() / piv_t["Deliberate-all"].mean())
             extra = g[g.policy == "TRACE"][["share_A", "share_R", "share_F", "probes", "audits",
                                               "final_trust", "mean_det"]].mean().to_dict()
@@ -133,7 +139,7 @@ def fig_pareto(res):
             ax = axes[i, j]
             g = r[r.alpha == a].groupby("policy")[["err", "time"]].agg(["mean", ci])
             for pol in ORDER:
-                if pol in ("AI-only", "TRACE-noFeedback", "TRACE-noFriction"): continue
+                if pol in ("AI-only", "TRACE-noFeedback", "TRACE-noFriction", "TRACE-heurProbe"): continue
                 e, t = g.loc[pol, ("err", "mean")], g.loc[pol, ("time", "mean")]
                 ax.errorbar(t, e, yerr=g.loc[pol, ("err", "ci")], xerr=g.loc[pol, ("time", "ci")],
                             marker=MARK[pol], color=COL[pol], ms=6 if pol == "TRACE" else 4.5,
@@ -321,6 +327,24 @@ def sens_table():
     open(os.path.join(TAB, "sens.tex"), "w").write("\n".join(lines[:-1]))
 
 
+def mixed_table():
+    lines = []
+    for m in MODELS:
+        p = os.path.join(ROOT, "results", f"mixed_{m}.csv")
+        if not os.path.exists(p): continue
+        r = pd.read_csv(p); al = sorted(r.alpha.unique())
+        lines.append(f"\\midrule\n\\multicolumn{{9}}{{l}}{{\\textit{{{m}}}: tight $\\alpha={al[0]:.2f}$; moderate $\\alpha={al[1]:.2f}$}}\\\\")
+        for pol in ["Review-all", "Deliberate-all", "CRC-static", "Adaptive-plugin", "TRACE", "TRACE-G"]:
+            cells = []
+            for a in al:
+                g = r[(r.policy == pol) & (r.alpha == a)]
+                e = g.err.mean(); d = "" if e <= a + 0.01 else "$^\\dagger$"
+                cells += [f"{e:.3f}{d}", f"{(g.err > a + 0.01).mean()*100:.0f}", f"{g.worst_group.mean():.3f}", f"{g.time.mean():.2f}"]
+            name = f"\\textbf{{{pol}}}" if pol.startswith("TRACE") else pol
+            lines.append(f"{name} & " + " & ".join(cells) + " \\\\")
+    open(os.path.join(TAB, "mixed.tex"), "w").write("\n".join(lines))
+
+
 if __name__ == "__main__":
     t = data_table(); print(t.round(3).to_string())
     res = main_tables()
@@ -329,4 +353,4 @@ if __name__ == "__main__":
         for k, v in st.items():
             print(k, {p: (round(v[p]["err"], 3), round(v[p]["time"], 2), v[p]["viol"]) for p in ORDER})
             print("   ", {kk: (round(vv, 4) if isinstance(vv, float) else vv) for kk, vv in v.items() if kk not in ORDER})
-    fig_traces(); fig_theory(); sens(); horizon(); sens_table()
+    fig_traces(); fig_theory(); sens(); horizon(); sens_table(); mixed_table()
