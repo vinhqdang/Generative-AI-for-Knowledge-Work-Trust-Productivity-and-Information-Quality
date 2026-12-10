@@ -1,0 +1,6 @@
+Highlights
+- Reviewer misses are invisible: correction counts cannot identify residual error.
+- As AI improves, review catches fewer of its errors (58% to 41%, 0.5B to 14B).
+- TRACE routes AI outputs to acceptance, review or deliberation via an audited price.
+- Revealed probes restore vigilance; their optimal frequency rises with the price.
+- Error guarantees for every task group; 18-77% less time than full deliberation.

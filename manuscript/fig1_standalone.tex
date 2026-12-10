@@ -1,0 +1,44 @@
+\documentclass[border=4pt]{standalone}
+\usepackage{amsmath,amssymb}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds}
+\begin{document}
+
+\resizebox{16cm}{!}{%
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=2pt, align=center, font=\footnotesize, minimum height=0.95cm, minimum width=2.7cm, inner sep=3pt},
+  ai/.style={box, fill=gray!12},
+  hum/.style={box, fill=orange!15},
+  alg/.style={box, fill=red!10},
+  arr/.style={-{Latex[length=2mm]}, thick},
+  darr/.style={-{Latex[length=2mm]}, thick, dashed, orange!70!black},
+  lab/.style={font=\scriptsize, fill=white, inner sep=1pt}]
+\node[ai]  (gen)   at (0,0)     {GenAI output\\with signal $x_t$};
+\node[alg] (route) at (4.3,0)   {Lagrangian routing\\$\arg\min_a c_a+\lambda_t\hat r_a$};
+\node[box, fill=green!10, minimum width=2.4cm] (acc) at (8.6,1.25) {$\mathsf A$: accept};
+\node[hum, minimum width=2.4cm] (rev) at (8.6,0) {$\mathsf R$: standard review};
+\node[hum, minimum width=2.4cm] (del) at (8.6,-1.25) {$\mathsf F$: deliberate review};
+\node[box, minimum width=2.1cm] (out) at (12.8,0) {Delivered\\output};
+\node[alg] (price) at (4.3,2.6) {Shadow price $\lambda_t$\\(DR estimate $\hat e_t$)};
+\node[alg, minimum width=2.1cm] (audit) at (12.8,2.6) {Blinded audit\\(prob.\ $q$)};
+\node[alg] (est)   at (-1.0,-3.3)  {Vigilance estimate $\hat d$\\complacency signal $g_t$};
+\node[alg] (probe) at (4.0,-3.3){Calibration probes\\(rate $\rho_t$)};
+\node[hum] (trust) at (8.6,-3.3){Reviewer state\\trust $\tau_t$, load $w_t$};
+\draw[arr] (gen) -- (route);
+\draw[arr] (route.east) -- ++(0.35,0) |- (acc.west);
+\draw[arr] (route.east) -- (rev.west);
+\draw[arr] (route.east) -- ++(0.35,0) |- (del.west);
+\draw[arr] (acc.east) -- ++(0.45,0) |- (out.west);
+\draw[arr] (rev.east) -- (out.west);
+\draw[arr] (del.east) -- ++(0.45,0) |- (out.west);
+\draw[arr] (out) -- (audit);
+\draw[arr] (audit) -- node[lab, above]{unbiased $\hat e_t$} (price);
+\draw[arr] (price) -- node[lab, right]{price} (route);
+\draw[arr] (probe) -- node[lab, above]{known errors} (trust);
+\draw[arr] (probe) -- node[lab, above]{catch/miss} (est);
+\draw[arr] (est.north) -- ++(0,1.75) -| node[lab, pos=0.25, above]{$\hat d_\mathsf R,\hat d_\mathsf F$} (route.south);
+\draw[darr] (trust.east) -- ++(1.1,0) |- node[lab, pos=0.3, right]{vigilance $d(\tau_t,w_t)$} (del.east);
+\draw[darr] (del.south) -- node[lab, left]{perceived accuracy} (trust.north);
+\end{tikzpicture}}
+
+\end{document}

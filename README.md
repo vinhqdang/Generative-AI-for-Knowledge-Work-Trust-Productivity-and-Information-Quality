@@ -9,6 +9,8 @@ special issue "Generative AI for Knowledge Work: Trust, Productivity, and Inform
 | Path | Description |
 |---|---|
 | `manuscript/main.tex`, `manuscript/main.pdf` | Manuscript (elsarticle) and compiled PDF |
+| `manuscript/manuscript_anonymized.tex`, `manuscript/title_page.tex` | Double-anonymised manuscript and separate title page |
+| `manuscript/submission/` | Files ready for upload (anonymised PDF and source, title page, figures, highlights, cover letter, anonymised supplementary code and data) |
 | `manuscript/highlights.txt`, `manuscript/cover_letter.txt` | Submission materials |
 | `code/score_llm.py` | Scores Qwen2.5-0.5B/1.5B/3B/7B/14B-Instruct on nine MMLU knowledge-work subjects (7B/14B in 4-bit on a GPU) |
 | `code/trace_sim.py` | TRACE (renewal-optimal probing; `Trace2`), TRACE-G (multi-resolution group prices), baselines, reviewer simulator, episode runner |

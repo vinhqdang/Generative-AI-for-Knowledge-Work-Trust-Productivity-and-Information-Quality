@@ -4,11 +4,17 @@ Please consider the enclosed manuscript, "Who checks the checker? Trust-regulate
 
 The manuscript addresses the tension at the centre of the special issue: organisations must balance the productivity gains of generative AI against the trust and information-quality risks of its errors. We show that the common human-in-the-loop safeguard has two blind spots. Errors that reviewers miss are invisible in the workflow, and reviewers become complacent when AI output is usually right. We prove that reviewer feedback alone cannot certify information quality, and we derive the equilibrium of this complacency dynamic. We then propose a new algorithm, TRACE, that allocates AI outputs among automatic acceptance, standard review and forced-deliberation review using an audited shadow price of error, and that uses revealed calibration probes, scheduled by a renewal-optimal rule, to restore reviewer vigilance. TRACE comes with distribution-free long-run guarantees on the error rate of delivered work, overall and for every task group simultaneously. Experiments with real outputs of five open-weight language models (0.5 to 14 billion parameters) on 1,971 professional questions in management, economics, accounting and law show that blanket human review removes a shrinking share of AI errors as models improve, and that TRACE meets quality targets that conventional policies miss while using 18-77% less human time than blanket deliberate review.
 
-The work fits the special-issue topics on information quality, trust calibration and over-reliance; productivity and human-AI collaboration; and human-AI interaction and behavioural dynamics. All code and data are openly available.
+The work fits the special-issue topics on information quality, trust calibration and over-reliance; productivity and human-AI collaboration; and human-AI interaction and behavioural dynamics. All code and data are provided as anonymised supplementary material and will be made public upon acceptance.
 
-The manuscript is original, has not been published previously, and is not under consideration elsewhere. The author declares no competing interests.
+The manuscript matches the journal's aims in three ways. It is interdisciplinary: it connects information quality, a core concern of library and information science and information systems, with human factors research on trust and complacency, management research on knowledge work, and computer science methods for online learning and statistical guarantees. It is topical: it addresses how organisations can keep the information produced with generative AI reliable as models become more capable. And it makes theoretical and methodological contributions (identification and equilibrium results, a new algorithm with proven guarantees) supported by a large-scale evaluation on real outputs of five language models.
+
+The manuscript is original, has not been published previously, and is not under consideration elsewhere. The authors declare no competing interests. The manuscript is submitted for double-anonymised review: author details are given only in the separate title page.
 
 Sincerely,
-Quang-Vinh Dang
-British University Vietnam, Hung Yen, Vietnam
-vinh.dq4@buv.edu.vn | ORCID 0000-0002-3877-8024
+Minh Ngoc Dinh (corresponding author), on behalf of all authors
+Millennia Education, Ho Chi Minh City, Vietnam
+minh.dinh@maeducation.com | ORCID 0000-0003-4026-6068
+
+Co-authors:
+Quang-Vinh Dang, British University Vietnam, Hung Yen, Vietnam (vinh.dq4@buv.edu.vn; ORCID 0000-0002-3877-8024)
+Dat Le, Ho Chi Minh City University of Economics and Finance, Ho Chi Minh City, Vietnam (datla@uef.edu.vn; ORCID 0009-0005-5038-8570)
