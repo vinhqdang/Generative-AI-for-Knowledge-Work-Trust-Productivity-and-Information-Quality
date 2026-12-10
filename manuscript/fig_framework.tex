@@ -1,40 +1,72 @@
 \begin{figure}[!htbp]
 \centering
 \resizebox{\textwidth}{!}{%
-\begin{tikzpicture}[
-  box/.style={draw, rounded corners=2pt, align=center, font=\footnotesize, minimum height=0.95cm, minimum width=2.7cm, inner sep=3pt},
-  ai/.style={box, fill=gray!12},
-  hum/.style={box, fill=orange!15},
-  alg/.style={box, fill=red!10},
-  arr/.style={-{Latex[length=2mm]}, thick},
-  darr/.style={-{Latex[length=2mm]}, thick, dashed, orange!70!black},
-  lab/.style={font=\scriptsize, fill=white, inner sep=1pt}]
-\node[ai]  (gen)   at (0,0)     {GenAI output\\with signal $x_t$};
-\node[alg] (route) at (4.3,0)   {Lagrangian routing\\$\arg\min_a c_a+\lambda_t\hat r_a$};
-\node[box, fill=green!10, minimum width=2.4cm] (acc) at (8.6,1.25) {$\mathsf A$: accept};
-\node[hum, minimum width=2.4cm] (rev) at (8.6,0) {$\mathsf R$: standard review};
-\node[hum, minimum width=2.4cm] (del) at (8.6,-1.25) {$\mathsf F$: deliberate review};
-\node[box, minimum width=2.1cm] (out) at (12.8,0) {Delivered\\output};
-\node[alg] (price) at (4.3,2.6) {Shadow price $\lambda_t$\\(DR estimate $\hat e_t$)};
-\node[alg, minimum width=2.1cm] (audit) at (12.8,2.6) {Blinded audit\\(prob.\ $q$)};
-\node[alg] (est)   at (-1.0,-3.3)  {Vigilance estimate $\hat d$\\complacency signal $g_t$};
-\node[alg] (probe) at (4.0,-3.3){Calibration probes\\(rate $\rho_t$)};
-\node[hum] (trust) at (8.6,-3.3){Reviewer state\\trust $\tau_t$, load $w_t$};
-\draw[arr] (gen) -- (route);
-\draw[arr] (route.east) -- ++(0.35,0) |- (acc.west);
-\draw[arr] (route.east) -- (rev.west);
-\draw[arr] (route.east) -- ++(0.35,0) |- (del.west);
-\draw[arr] (acc.east) -- ++(0.45,0) |- (out.west);
-\draw[arr] (rev.east) -- (out.west);
-\draw[arr] (del.east) -- ++(0.45,0) |- (out.west);
-\draw[arr] (out) -- (audit);
-\draw[arr] (audit) -- node[lab, above]{unbiased $\hat e_t$} (price);
-\draw[arr] (price) -- node[lab, right]{price} (route);
-\draw[arr] (probe) -- node[lab, above]{known errors} (trust);
-\draw[arr] (probe) -- node[lab, above]{catch/miss} (est);
-\draw[arr] (est.north) -- ++(0,1.75) -| node[lab, pos=0.25, above]{$\hat d_\mathsf R,\hat d_\mathsf F$} (route.south);
-\draw[darr] (trust.east) -- ++(1.1,0) |- node[lab, pos=0.3, right]{vigilance $d(\tau_t,w_t)$} (del.east);
-\draw[darr] (del.south) -- node[lab, left]{perceived accuracy} (trust.north);
+\begin{tikzpicture}[font=\sffamily\fontsize{8}{9.5}\selectfont,
+  n/.style={rectangle, draw=black!75, line width=0.5pt, align=center, minimum height=1.0cm, minimum width=2.75cm, inner sep=3pt, fill=white},
+  ctl/.style={n, fill=cyan!8, draw=cyan!45!black},
+  hum/.style={n, fill=yellow!14, draw=orange!60!black},
+  flow/.style={-{Stealth[length=2.4mm]}, line width=0.8pt, black!80},
+  learn/.style={-{Stealth[length=2.2mm]}, line width=0.7pt, cyan!45!black, dash pattern=on 4pt off 1.5pt on 1pt off 1.5pt},
+  beh/.style={-{Stealth[length=2.2mm]}, line width=0.7pt, orange!70!black, densely dashed},
+  lab/.style={font=\sffamily\fontsize{7}{8}\selectfont, fill=white, inner sep=1.2pt},
+  stp/.style={circle, fill=black!80, text=white, font=\sffamily\fontsize{7}{8}\selectfont\bfseries, inner sep=1pt, minimum size=4mm}]
+% lanes
+\fill[cyan!4] (-1.0,3.05) rectangle (17.1,5.35);
+\fill[black!3] (-1.0,0.55) rectangle (17.1,2.95);
+\fill[yellow!6] (-1.0,-3.0) rectangle (17.1,0.45);
+\foreach \y/\t in {4.2/{Learning and\\control}, 1.75/{Workflow}, -1.25/{Human\\reviewer}}
+  \node[rotate=90, align=center, font=\sffamily\fontsize{7}{8}\selectfont\bfseries, text=black!60] at (-0.65,\y) {\t};
+% learning and control lane
+\node[ctl, minimum width=3.3cm] (decay) at (2.95,4.2) {Vigilance decay fit\\$\hat d_\mathsf R(k)=\hat a-\hat b\,\varphi(k)$};
+\node[ctl, minimum width=3.3cm] (price) at (7.6,4.2) {Shadow prices $\lambda_t,\ \lambda^{g}_t$\\$\Lambda_t=\max\{\lambda_t,\lambda^{g_t}_t\}$};
+\node[ctl] (dr)    at (11.6,4.2) {Doubly-robust\\estimate $\hat e_t$};
+\node[ctl, minimum width=2.3cm] (audit) at (15.6,4.2) {Blinded audit\\prob.\ $q$};
+% workflow lane
+\node[n, minimum width=2.4cm] (in)    at (1.15,1.75) {GenAI output\\signals $x_t$};
+\node[n, minimum width=2.4cm] (risk)  at (4.6,1.75) {Risk estimates\\$\hat p(x_t),\ \hat r_a$};
+\node[n, line width=1.1pt] (route) at (8.3,1.75) {Route\\$\arg\min_a\ c_a+\Lambda_t\hat r_a$};
+\node[n, minimum width=2.4cm] (acc) at (12.3,2.35) {Accept $\mathsf A$};
+\node[n, minimum width=2.3cm] (out) at (15.6,1.75) {Delivered\\output};
+% human lane
+\node[hum, minimum width=3.3cm] (probe) at (2.95,-1.25) {Renewal-optimal probes\\$\rho_t=s_\mathsf R/K^\ast_t$};
+\node[hum, minimum width=3.6cm] (state) at (8.0,-1.25) {Reviewer state\\trust $\tau_t$, load $w_t$, mood $v_t$};
+\node[hum, minimum width=2.6cm] (rev) at (12.3,-0.6) {Standard review $\mathsf R$};
+\node[hum, minimum width=2.6cm] (del) at (12.3,-2.1) {Deliberate review $\mathsf F$};
+\node[draw=orange!60!black, densely dotted, rounded corners=3pt, fit=(rev)(del), inner sep=5pt] (grp) {};
+% flows
+\draw[flow] (in) -- (risk);
+\draw[flow] (risk) -- (route);
+\draw[flow] (route.east) -- ++(0.5,0) |- (acc.west);
+\draw[flow] (route.east) -- ++(0.5,0) |- (rev.west);
+\draw[flow] (route.east) -- ++(0.5,0) |- (del.west);
+\draw[flow] (acc.east) -- ++(0.25,0) |- (out.west);
+\draw[flow] (rev.east) -- ++(0.45,0) |- (out.west);
+\draw[flow] (del.east) -- ++(0.45,0) |- (out.west);
+\draw[flow] (out) -- (audit);
+% learning signals
+\draw[learn] (audit) -- node[lab, above]{$Y_t,E_t$} (dr);
+\draw[learn] (dr) -- node[lab, above]{$\hat e_t-\alpha$} (price);
+\draw[learn] ([xshift=4mm]price.south) -- node[lab, right]{$\Lambda_t$} ([xshift=4mm,yshift=0mm]route.north |- route.north);
+\draw[learn] ([xshift=-8mm]price.south) -- ++(0,-0.75) -| (6.35,0.15) -| node[lab, pos=0.25, above]{price sets $K^\ast_t$} ([xshift=8mm]probe.north);
+\draw[learn] (2.95,-0.75) -- node[lab, pos=0.13, right, fill=yellow!6]{catch / miss at $k$} (decay.south);
+\draw[learn] (decay.east) -- ++(0.45,0) |- (4.6,3.15) -- (risk.north);
+% behavioural loop
+\draw[beh] (probe) -- node[lab, above, fill=yellow!6]{revealed errors} (state);
+\draw[beh] (state.east) -- (grp.west |- state.east);
+\node[anchor=south east, font=\sffamily\fontsize{7}{8}\selectfont, text=orange!70!black, inner sep=1pt] at ([yshift=1pt]grp.north east) {vigilance $d(\tau_t,w_t,v_t)$};
+\draw[beh] (grp.south) -- ++(0,-0.25) -| node[lab, pos=0.25, below, fill=yellow!6]{perceived accuracy} (state.south);
+% steps
+\node[stp] at ([xshift=-1mm,yshift=1mm]route.north west) {1};
+\node[stp] at ([xshift=-1mm,yshift=1mm]rev.north west) {2};
+\node[stp] at ([xshift=-1mm,yshift=1mm]audit.north west) {3};
+\node[stp] at ([xshift=-1mm,yshift=1mm]price.north west) {4};
+\node[stp] at ([xshift=-1mm,yshift=1mm]probe.north west) {5};
+% legend
+\begin{scope}[shift={(0.6,-3.45)}]
+\draw[flow] (0,0) -- (0.8,0); \node[anchor=west, font=\sffamily\fontsize{7}{8}\selectfont] at (0.9,0) {work item};
+\draw[learn] (3.0,0) -- (3.8,0); \node[anchor=west, font=\sffamily\fontsize{7}{8}\selectfont] at (3.9,0) {estimation and control signal};
+\draw[beh] (7.6,0) -- (8.4,0); \node[anchor=west, font=\sffamily\fontsize{7}{8}\selectfont] at (8.5,0) {behavioural feedback (trust, vigilance)};
+\end{scope}
 \end{tikzpicture}}
-\caption{TRACE in a knowledge-work workflow. Red boxes are components of the algorithm, orange boxes involve the human reviewer. Dashed arrows show the behavioural feedback loop: what the reviewer sees shapes trust, and trust shapes vigilance. Probes break the loop by revealing known errors and measure vigilance. Blinded random audits supply an unbiased estimate of residual error, which drives the shadow price that governs routing.}\label{fig:framework}
+\caption{TRACE in a knowledge-work workflow. (1) Each GenAI output is routed to acceptance, standard review or deliberate review by minimising human time plus the shadow price times its estimated residual error. (2) Reviewers' vigilance depends on their trust, load and mood, which the routed stream itself shapes. (3) A small blinded audit yields a doubly-robust estimate of residual error, (4) which updates the global and group prices. (5) Revealed probes, scheduled by the renewal rule, restore calibrated trust and identify how vigilance decays.}\label{fig:framework}
 \end{figure}
