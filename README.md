@@ -4,6 +4,10 @@ Research code, data and manuscript for a submission to the *Data and Information
 special issue "Generative AI for Knowledge Work: Trust, Productivity, and Information Quality"
 (https://www.sciencedirect.com/special-issue/337946/generative-ai-for-knowledge-work-trust-productivity-and-information-quality).
 
+## Status
+
+Submitted to Data and Information Management (special issue VSI: GenAI_KW) on 10 December 2026. See `SUBMISSION.md`.
+
 ## Contents
 
 | Path | Description |
